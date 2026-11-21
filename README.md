@@ -14,7 +14,7 @@ Requirements:
 - Barbarossa executables built from its `hvar` branch: `TuneSGD` (export, `-X`) and `SelfPlay`
   (matches, data collection with `--data`).
 - Python 3 with numpy, scipy and pandas (pyarrow for fast CSV reading); `prep_data.py` and
-  `hv_prep_sp.py` need only the standard library, `uci_data.py` needs python-chess.
+  `hv_prep_sp.py` need only the standard library, `uci_data.py`, `game_stats.py`, `bad_moves.py` (and `time_log.py` on a PGN) need python-chess.
 - Windows PowerShell for the match scripts (`*.ps1`).
 
 The default paths in the scripts are those of the author's machines (working folders under
@@ -41,6 +41,10 @@ License: MIT, see `LICENSE`.
 | `hv_decomp.py` | split a fitted PST into material part (per piece means) and placement, loss of each part |
 | `run_uci_games.ps1` | fastchess gauntlet of Barbarossa against other engines (PGN + Barbarossa's working directory) |
 | `uci_data.py` | Barbarossa's `-d` data files (or Info logs) + fastchess PGN -> files in the format of SelfPlay `--data` |
+| `game_stats.py` | fastchess / cutechess PGN: results, terminations, time losses; depth, time per move and nps per engine and game phase; `--games` per game |
+| `time_log.py` | Barbarossa UCI log (Info level): clock, think time, draft and planned time per game and block of moves, long moves (hard limit, time factor, best move per draft); also from a PGN's comments |
+| `bad_moves.py` | eval drops of Barbarossa in its lost (or drawn) games of a PGN: suspect move, the reply, tactical or drift; `--engine-exe` replays the positions before and after the move |
+| `pgn_games.py` | shared PGN reader of the three scripts above (move comments of fastchess and cutechess, mate scores, side to move from the FEN) |
 
 ## On-policy tuning of the HCE (branch `hvar`, 2026-10-13)
 
