@@ -13,12 +13,17 @@
 # With a second version (-Config2 and / or -Barbarossa2) both versions play the opponents (not each other)
 # with the same openings (fastchess gauntlet with 2 seeds), names -EngName and -EngName2 in the PGN; join
 # each with its data folder and name (--data eng2 --engine <EngName2>).
+# Time odds: -Tc2 gives the second version its own time control (e.g. twice the time of the first).
+# Self play only: -SelfOnly, the two versions play each other (round robin, both colours of every opening),
+# no opponents; both write data (eng, eng2), each joined with its own name.
 #
 # Example (MEMO):
 #   .\run_uci_games.ps1 -Name ug-test1 -Games 100
 #   .\run_uci_games.ps1 -Name ug-a -Games 4800 -Opponents Tantabus,Luna
 #   .\run_uci_games.ps1 -Name ug-c -Games 4800 -Barbarossa <exe> -Config scale-c-lin.cfg -EngName clin
 #       -Config2 scale-r4.cfg -EngName2 r4
+#   .\run_uci_games.ps1 -Name sp-odds-a -Games 5000 -SelfOnly -Barbarossa <exe> -EngName r100a -EngName2 r100a-t2
+#       -Tc 10+0.1 -Tc2 20+0.2 -Hash 16 -Concurrency 4
 param(
     [Parameter(Mandatory = $true)][string]$Name,
     [Parameter(Mandatory = $true)][int]$Games,      # total games (all opponents), rounded up to whole pairs
@@ -26,6 +31,9 @@ param(
     # Weiawaga (ug-cand1); ECE12 (15% for it in ug-test1) and CT800 (32%) are too weak
     [string[]]$Opponents = @("ECE-X2", "Admete", "Odonata", "Tantabus", "Luna", "Weiawaga"),
     [string]$Tc = "10+0.1",
+    [string]$Tc2 = "",                              # time control of the second version (time odds); default -Tc
+    [switch]$SelfOnly,                              # only the two versions against each other, no opponents
+    [int]$Hash = 0,                                 # option.Hash of the Barbarossa versions in MB; 0 = not sent
     [int]$Concurrency = 6,
     [string]$Barbarossa = "C:\Engines\Barbarossa\Barbarossa-0.8.0-ucidat.exe",   # needs option -d
     [string]$Config = "",                           # config file for Barbarossa (-c), e.g. eval parameters
@@ -81,21 +89,24 @@ foreach ($f in @($Barbarossa, $Openings, $FastChess)) {
     if (-not (Test-Path $f)) { throw "not found: $f" }
 }
 
+$two = [bool]($Barbarossa2 -or $Config2 -or $Tc2 -or $SelfOnly)
+if ($SelfOnly) { $Opponents = @() }
+if (-not $Tc2) { $Tc2 = $Tc }
 $engineArgs = @()
 foreach ($o in $Opponents) {
     if (-not $known.ContainsKey($o)) { throw "unknown opponent $o (known: $($known.Keys -join ', '))" }
     $exe = Join-Path $EnginesDir $known[$o]
     if (-not (Test-Path $exe)) { throw "not found: $exe" }
-    $engineArgs += @("-engine", "cmd=$exe", "name=$o", "dir=$(Split-Path $exe)") + $engineOptions[$o]
+    $engineArgs += @("-engine", "cmd=$exe", "name=$o", "dir=$(Split-Path $exe)", "tc=$Tc") + $engineOptions[$o]
 }
 
-$two = [bool]($Barbarossa2 -or $Config2)
 if ($two -and -not $Barbarossa2) { $Barbarossa2 = $Barbarossa }
 if ($two -and $EngName2 -eq $EngName) { throw "the two versions need different names (-EngName, -EngName2)" }
 $seeds = if ($two) { 2 } else { 1 }
 # games per round: both colours of every version against every opponent, and the two versions against
 # each other (fastchess plays the seeds of a gauntlet also against each other)
 $perRound = 2 * ($Opponents.Count * $seeds + $seeds * ($seeds - 1) / 2)
+if ($SelfOnly) { $perRound = 2 }
 $rounds = [int][math]::Ceiling($Games / $perRound)
 $nextFile = Join-Path $Root "next-opening.txt"
 New-Item -ItemType Directory -Force $Root | Out-Null
@@ -117,16 +128,16 @@ function BarArgs([string]$cfg) {
     }
     return $a
 }
-$barEngines = @("-engine", "cmd=$Barbarossa", "name=$EngName", "args=$(BarArgs $Config)", "dir=$eng")
+$barHash = if ($Hash -gt 0) { @("option.Hash=$Hash") } else { @() }
+$barEngines = @("-engine", "cmd=$Barbarossa", "name=$EngName", "args=$(BarArgs $Config)", "dir=$eng", "tc=$Tc") + $barHash
 if ($two) {
     if (-not (Test-Path $Barbarossa2)) { throw "not found: $Barbarossa2" }
     $eng2 = Join-Path $dir "eng2"
     New-Item -ItemType Directory -Force $eng2 | Out-Null
-    $barEngines += @("-engine", "cmd=$Barbarossa2", "name=$EngName2", "args=$(BarArgs $Config2)", "dir=$eng2")
+    $barEngines += @("-engine", "cmd=$Barbarossa2", "name=$EngName2", "args=$(BarArgs $Config2)", "dir=$eng2", "tc=$Tc2") + $barHash
 }
-$fcArgs = $barEngines + $engineArgs + @(
-    "-each", "tc=$Tc", "proto=uci",
-    "-tournament", "gauntlet", "-seeds", "$seeds",
+$tour = if ($SelfOnly) { @("-tournament", "roundrobin") } else { @("-tournament", "gauntlet", "-seeds", "$seeds") }
+$fcArgs = $barEngines + $engineArgs + @("-each", "proto=uci") + $tour + @(
     "-rounds", "$rounds", "-games", "2", "-repeat",
     "-concurrency", "$Concurrency",
     "-openings", "file=$Openings", "format=epd", "order=sequential", "start=$Start",
@@ -138,7 +149,7 @@ $fcArgs = $barEngines + $engineArgs + @(
 
 Set-Content -Path (Join-Path $dir "command.txt") -Value ("`"$FastChess`" " + ($fcArgs -join " "))
 Set-Content -Path (Join-Path $dir "openings.txt") -Value "$Openings start $Start, $used openings"
-Write-Host "$Name : $($rounds * $perRound) games ($rounds rounds x ${perRound}: $seeds version(s) x $($Opponents.Count) opponents x 2 colours, and the versions against each other), tc $Tc,"
+Write-Host "$Name : $($rounds * $perRound) games ($rounds rounds x ${perRound}: $seeds version(s) x $($Opponents.Count) opponents x 2 colours, and the versions against each other), tc $Tc (second version $Tc2),"
 Write-Host "  concurrency $Concurrency, openings from $Start, output $dir"
 
 & $FastChess @fcArgs
