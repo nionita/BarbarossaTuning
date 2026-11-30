@@ -13,7 +13,8 @@
 # With a second version (-Config2 and / or -Barbarossa2) both versions play the opponents (not each other)
 # with the same openings (fastchess gauntlet with 2 seeds), names -EngName and -EngName2 in the PGN; join
 # each with its data folder and name (--data eng2 --engine <EngName2>).
-# Time odds: -Tc2 gives the second version its own time control (e.g. twice the time of the first).
+# Time odds: -TcBar gives Barbarossa its own time control against the opponents (-Tc), e.g. twice their time
+# against much stronger engines; -Tc2 gives the second version its own (default -TcBar).
 # Self play only: -SelfOnly, the two versions play each other (round robin, both colours of every opening),
 # no opponents; both write data (eng, eng2), each joined with its own name.
 #
@@ -24,6 +25,8 @@
 #       -Config2 scale-r4.cfg -EngName2 r4
 #   .\run_uci_games.ps1 -Name sp-odds-a -Games 5000 -SelfOnly -Barbarossa <exe> -EngName r100a -EngName2 r100a-t2
 #       -Tc 10+0.1 -Tc2 20+0.2 -Hash 16 -Concurrency 4
+#   .\run_uci_games.ps1 -Name ug-qd -Games 2000 -Opponents Qapla,Dumb -Barbarossa <exe> -EngName r100a -Tc 10+0.1
+#       -TcBar 20+0.2 -Hash 16 -Concurrency 4
 param(
     [Parameter(Mandatory = $true)][string]$Name,
     [Parameter(Mandatory = $true)][int]$Games,      # total games (all opponents), rounded up to whole pairs
@@ -31,7 +34,8 @@ param(
     # Weiawaga (ug-cand1); ECE12 (15% for it in ug-test1) and CT800 (32%) are too weak
     [string[]]$Opponents = @("ECE-X2", "Admete", "Odonata", "Tantabus", "Luna", "Weiawaga"),
     [string]$Tc = "10+0.1",
-    [string]$Tc2 = "",                              # time control of the second version (time odds); default -Tc
+    [string]$TcBar = "",                            # time control of Barbarossa (time odds); default -Tc
+    [string]$Tc2 = "",                              # time control of the second version; default -TcBar
     [switch]$SelfOnly,                              # only the two versions against each other, no opponents
     [int]$Hash = 0,                                 # option.Hash of the Barbarossa versions in MB; 0 = not sent
     [int]$Concurrency = 6,
@@ -64,6 +68,14 @@ $known = @{
     "GreKo"   = "greko-2021.12\bin\GreKo-Windows-64.exe"
     "Blocky"  = "Other\Blocky-2.0.0-x86.exe"
     "Supernova" = "Other\Supernova_2.4.exe"
+    # paths on MEMO (user, 2026-11-30); smoke on mini 2026-11-30 against r100a at 10+0.1, 16 games each: the
+    # opponent's score Qapla 87.5%, Dumb 84.4%, MagicTree 68.8%, ByteKnight 68.8%, GreKo2026 62.5%, Pluto 62.5%
+    "Qapla"     = "Others\Qapla0.4.0-win-x64.exe"
+    "Dumb"      = "dumb-2.3-windows\dumb-2.3-pext.exe"
+    "MagicTree" = "MagicTree 3.5\MagicTree 3.5.exe"
+    "ByteKnight" = "Others\byte-knight-v4.0.0-x86_64-pc-windows-msvc.exe"
+    "GreKo2026" = "greko-2026.11\greko-2026.11\bin\GreKo-Windows-x64.exe"
+    "Pluto"     = "Others\Pluto_1.0.1.exe"
 }
 # UCI options per engine (checked with "uci"; all search with 1 thread by default): 16 MB hash like
 # Barbarossa (its minimum), threads 1 explicitly, own books off (games start from our openings)
@@ -81,6 +93,12 @@ $engineOptions = @{
     "GreKo"   = @("option.Threads=1", "option.Hash=16")
     "Blocky"  = @("option.Hash=128")	# its minimum
     "Supernova" = @("option.Threads=1", "option.Hash=16")
+    "Qapla"     = @("option.Hash=16")
+    "Dumb"      = @("option.Hash=16")
+    "MagicTree" = @("option.Hash=16")
+    "ByteKnight" = @("option.Threads=1", "option.Hash=16")
+    "GreKo2026" = @("option.Threads=1", "option.Hash=16")
+    "Pluto"     = @("option.Threads=1", "option.Hash=16")   # default hash 255
 }
 
 $dir = Join-Path $Root $Name
@@ -91,7 +109,8 @@ foreach ($f in @($Barbarossa, $Openings, $FastChess)) {
 
 $two = [bool]($Barbarossa2 -or $Config2 -or $Tc2 -or $SelfOnly)
 if ($SelfOnly) { $Opponents = @() }
-if (-not $Tc2) { $Tc2 = $Tc }
+if (-not $TcBar) { $TcBar = $Tc }
+if (-not $Tc2) { $Tc2 = $TcBar }
 $engineArgs = @()
 foreach ($o in $Opponents) {
     if (-not $known.ContainsKey($o)) { throw "unknown opponent $o (known: $($known.Keys -join ', '))" }
@@ -129,7 +148,7 @@ function BarArgs([string]$cfg) {
     return $a
 }
 $barHash = if ($Hash -gt 0) { @("option.Hash=$Hash") } else { @() }
-$barEngines = @("-engine", "cmd=$Barbarossa", "name=$EngName", "args=$(BarArgs $Config)", "dir=$eng", "tc=$Tc") + $barHash
+$barEngines = @("-engine", "cmd=$Barbarossa", "name=$EngName", "args=$(BarArgs $Config)", "dir=$eng", "tc=$TcBar") + $barHash
 if ($two) {
     if (-not (Test-Path $Barbarossa2)) { throw "not found: $Barbarossa2" }
     $eng2 = Join-Path $dir "eng2"
@@ -147,9 +166,10 @@ $fcArgs = $barEngines + $engineArgs + @("-each", "proto=uci") + $tour + @(
     "-recover"
 )
 
-Set-Content -Path (Join-Path $dir "command.txt") -Value ("`"$FastChess`" " + ($fcArgs -join " "))
+$shown = $fcArgs | ForEach-Object { if ($_ -match ' ') { "`"$_`"" } else { $_ } }   # copyable: quote args with spaces
+Set-Content -Path (Join-Path $dir "command.txt") -Value ("`"$FastChess`" " + ($shown -join " "))
 Set-Content -Path (Join-Path $dir "openings.txt") -Value "$Openings start $Start, $used openings"
-Write-Host "$Name : $($rounds * $perRound) games ($rounds rounds x ${perRound}: $seeds version(s) x $($Opponents.Count) opponents x 2 colours, and the versions against each other), tc $Tc (second version $Tc2),"
+Write-Host "$Name : $($rounds * $perRound) games ($rounds rounds x ${perRound}: $seeds version(s) x $($Opponents.Count) opponents x 2 colours, and the versions against each other), tc $Tc (Barbarossa $TcBar, second version $Tc2),"
 Write-Host "  concurrency $Concurrency, openings from $Start, output $dir"
 
 & $FastChess @fcArgs
