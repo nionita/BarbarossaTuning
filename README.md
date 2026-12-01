@@ -39,7 +39,8 @@ License: MIT, see `LICENSE`.
 | `hv_cfg.py` | candidate config from `hv_fit.py` output: refitted HCE weights and / or PST (`pst.*` lines), `--placement` |
 | `hv_cand_eval.py` | yardstick: loss of candidate evals on held-out on-policy games with real results, game block bootstrap |
 | `hv_decomp.py` | split a fitted PST into material part (per piece means) and placement, loss of each part |
-| `run_uci_games.ps1` | fastchess gauntlet of Barbarossa against other engines (PGN + Barbarossa's working directory) |
+| `run_uci_games.ps1` | fastchess gauntlet of Barbarossa against other engines (PGN + Barbarossa's working directory); the opponents (path, UCI options, notes, disabled ones) come from a JSON engine file per machine (`-EnginesFile`), so a new opponent needs no script change |
+| `split_pgn_opp.py` | the PGN of a gauntlet split by opponent, for a join (`uci_data.py`) per opponent |
 | `uci_data.py` | Barbarossa's `-d` data files (or Info logs) + fastchess PGN -> files in the format of SelfPlay `--data` |
 | `game_stats.py` | fastchess / cutechess PGN: results, terminations, time losses; depth, time per move and nps per engine and game phase; `--games` per game |
 | `time_log.py` | Barbarossa UCI log (Info level): clock, think time, draft and planned time per game and block of moves, long moves (hard limit, time factor, best move per draft); also from a PGN's comments |
