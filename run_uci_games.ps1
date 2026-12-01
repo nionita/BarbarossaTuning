@@ -25,6 +25,8 @@
 #       -Config2 scale-r4.cfg -EngName2 r4
 #   .\run_uci_games.ps1 -Name sp-odds-a -Games 5000 -SelfOnly -Barbarossa <exe> -EngName r100a -EngName2 r100a-t2
 #       -Tc 10+0.1 -Tc2 20+0.2 -Hash 16 -Concurrency 4
+#   .\run_uci_games.ps1 -Name ug-cjec-a -Games 4000 -Opponents Cadence,Javelin,ECE-X2,CT800-146 -Barbarossa <exe>
+#       -EngName r100b -Tc 10+0.1 -Hash 16 -Concurrency 4
 #   .\run_uci_games.ps1 -Name ug-qd -Games 2000 -Opponents Qapla,Dumb -Barbarossa <exe> -EngName r100a -Tc 10+0.1
 #       -TcBar 20+0.2 -Hash 16 -Concurrency 4
 param(
@@ -76,6 +78,11 @@ $known = @{
     "ByteKnight" = "Others\byte-knight-v4.0.0-x86_64-pc-windows-msvc.exe"
     "GreKo2026" = "greko-2026.11\greko-2026.11\bin\GreKo-Windows-x64.exe"
     "Pluto"     = "Others\Pluto_1.0.1.exe"
+    # paths on MEMO (user, 2026-12-01); screen on mini 2026-12-01 against r100b at 10+0.1, 48 games each: r100b's
+    # score Cadence 41.7%, CT800 1.46 42.7%, ECE-X2 51.0%, Javelin 53.1% (CT800 1.43: 74.0%)
+    "Cadence"   = "Others\cadence-0.6.0-windows-x86-64-avx2.exe"
+    "Javelin"   = "Others\javelin-3.0.0-avx2.exe"
+    "CT800-146" = "ct800-v1.46\binaries\Windows\CT800_V1.46_x64.exe"
 }
 # UCI options per engine (checked with "uci"; all search with 1 thread by default): 16 MB hash like
 # Barbarossa (its minimum), threads 1 explicitly, own books off (games start from our openings)
@@ -99,6 +106,9 @@ $engineOptions = @{
     "ByteKnight" = @("option.Threads=1", "option.Hash=16")
     "GreKo2026" = @("option.Threads=1", "option.Hash=16")
     "Pluto"     = @("option.Threads=1", "option.Hash=16")   # default hash 255
+    "Cadence"   = @("option.Threads=1", "option.Hash=16")
+    "Javelin"   = @("option.Hash=16")                       # no Threads option, default hash 64
+    "CT800-146" = @("option.Hash=16", "option.OwnBook=false")
 }
 
 $dir = Join-Path $Root $Name
