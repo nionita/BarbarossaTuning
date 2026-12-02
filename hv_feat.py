@@ -30,6 +30,10 @@ Feature sets (--set):
              KingProx, BlockO, BlockA, Min, MyCtrl, YoCtrl (A, B, C stay: with the weight they are scale
              degenerate). Fitted with hv_fit.py --free 't_.*' (only these weights free); the step of P is the
              fitted weight divided by the compiled weight of ewPassPawnLev (end phase), see ptan_features.
+  kstan      tangents of the king attack term (kingSafe, Eval/Core.hs; the parameters epKs* exist from the
+             branch kspar on): t_Ks<P> = d(ewKingSafe column) / d epKs<P> by central differences of KS_STEP,
+             at the point of --ep (e.g. 'KsFine=1'), see kstan_features. Fit with hv_fit.py --free 't_Ks.*[.]mid'
+             (ewKingSafe is a middle game weight, 1 / 0); the step of P = fitted weight / 1.
 
 --check NAME recomputes a compiled feature column in Python and compares it with the export (e.g. ewPassPawnLev
 with the compiled epPass* parameters): a check that the harness sees the positions as the engine does.
@@ -56,6 +60,10 @@ FILE_H = FILE_A << 7
 # compiled passed pawn parameters (Struct/Params.hs) for --check ewPassPawnLev
 EP = dict(A=12, B=-48, C=98, KingProx=12, BlockO=11, BlockA=17, Min=30, MyCtrl=6, YoCtrl=7)
 TAN_PARAMS = ["KingProx", "BlockO", "BlockA", "Min", "MyCtrl", "YoCtrl"]
+# compiled king attack parameters (Struct/Params.hs, epKs*; piece weights in 1/4) and the steps of the tangents
+KS = dict(P=4, N=12, B=12, R=20, Q=28, K=12, Cnt=4, Free=4, Shift=13, Cubic=96, Fine=0)
+KS_TAN = ["P", "N", "B", "R", "Q", "K", "Cnt", "Free", "Shift", "Cubic"]
+KS_STEP = dict(P=2, N=2, B=2, R=2, Q=2, K=2, Cnt=2, Free=2, Shift=1, Cubic=4)
 KD = [-4, -3, -3, -3, -2, -2, -1, 0, 1, 2, 2, 3, 3, 3, 4]
 
 
@@ -331,15 +339,82 @@ def katt_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, in
     return f, 0
 
 
+_ks_tabs: dict[int, list[int]] = {}
+
+
+def ks_table(cub: int) -> list[int]:
+    """attCoef of Eval/Core.hs (round half even as Haskell's round)."""
+    if cub not in _ks_tabs:
+        f = [round(4500 * 2.9296875 * (cub - x) * x * x / (cub * 4000)) for x in range(64)]
+        _ks_tabs[cub] = [0] * 8 + f + [f[63]] * (284 - 72)
+    return _ks_tabs[cub]
+
+
+def ks_side(m: dict, ks: dict) -> int:
+    """ksSide of Eval/Core.hs: the attack of one side on the other king. m: precomputed masks."""
+    if m["q"] == 0:
+        return 0
+    c = q = 0
+    for t, w in (("p", "P"), ("n", "N"), ("b", "B"), ("r", "R"), ("q", "Q"), ("k", "K")):
+        y = m["y" + t]
+        if y:
+            c += 1
+            q += ks[w] << min(y - 1, 3)
+    if c == 0:
+        return 0
+    ixm = c * (q >> 4) if ks["Fine"] == 0 else (c * q) >> 4
+    ixt = ixm + ((ks["Cnt"] * c - ks["Free"] * m["freco"]) >> 2) + ks["Shift"]
+    return ks_table(ks["Cubic"])[max(0, min(283, ixt))]
+
+
+def ks_masks(board: chess.Board, att: bool) -> dict:
+    """The masks of ksSide for the attack of side att on the king of not att."""
+    dfn = not att
+    yok = board.attacks_mask(board.king(dfn))
+    by = {t: 0 for t in "pnbrqk"}
+    for sq in chess.SquareSet(board.occupied_co[att]):
+        by[chess.piece_symbol(board.piece_type_at(sq))] |= board.attacks_mask(sq)
+    mya = 0
+    for v in by.values():
+        mya |= v
+    yop = board.occupied_co[dfn]
+    m = {"q": by["q"], "freco": bin(yok & ~(yop & ~mya)).count("1")}
+    for t in "pnbrqk":
+        m["y" + t] = bin(yok & by[t]).count("1")
+    return m
+
+
+KS_NAMES = [f"t_Ks{p}" for p in KS_TAN]
+KS_EP = dict(KS)      # the parameters of the tangent point (--ep)
+
+
+def kstan_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """t_Ks<P>: (column at P + h - column at P - h) / (2 h), h = KS_STEP; the column = kingSafe of the side to
+    move minus the other's (the unit of the ewKingSafe column). old = the column at KS_EP."""
+    me, op = ks_masks(board, board.turn), ks_masks(board, not board.turn)
+
+    def col(ks):
+        return ks_side(me, ks) - ks_side(op, ks)
+    f = {}
+    for p in KS_TAN:
+        h = KS_STEP[p]
+        f[f"t_Ks{p}"] = (col(dict(KS_EP, **{p: KS_EP[p] + h})) - col(dict(KS_EP, **{p: KS_EP[p] - h}))) / (2 * h)
+    return f, col(KS_EP)
+
+
 SETS = {"pass": (PASS_NAMES, pass_features), "imb": (IMB_NAMES, imb_features), "katt": (KATT_NAMES, katt_features),
-        "ptan": (TAN_NAMES, ptan_features)}
+        "ptan": (TAN_NAMES, ptan_features), "kstan": (KS_NAMES, kstan_features)}
 
 
 def set_ep(spec: str) -> None:
     """--ep 'BlockO=12,Min=28': the tangent point (and the parameters of --check) differ from the compiled ones."""
     for item in filter(None, spec.split(",")):
         k, _, v = item.partition("=")
-        k = k.strip().removeprefix("epPass")
+        k = k.strip().removeprefix("ep")
+        if k.startswith("Ks") and k[2:] in KS:
+            KS_EP[k[2:]] = int(v)
+            continue
+        k = k.removeprefix("Pass")
         if k not in EP:
             raise SystemExit(f"--ep: unknown parameter {k}")
         TAN_EP[k] = int(v)
