@@ -32,6 +32,83 @@ COLS = ["fen", "result", "eval", "phase", "m50"]
 VALUES = {"p": 1, "n": 3, "b": 3, "r": 5, "q": 9}
 
 
+def describe_king(fen: str) -> dict[str, str]:
+    """King safety descriptors (--king), pairs "m<own> o<opponent>" from the side to move's view:
+    K shelter     own pawns on the king's file and the two beside it, one or two ranks in front of the king
+                  (0..3, counted per file; "x" when the king is not on its first two ranks)
+    K open files  files of the king and beside it without an own pawn (0..3)
+    K attackers   enemy pieces (not pawns, not king) attacking the king or a square next to it (0..3+)
+    K safe checks squares from which an enemy piece could give check now, not attacked by the king's side
+                  and not occupied by the enemy (0..2+)
+    queens        queens of both sides (m<n> o<n>)"""
+    import chess
+    bp, rest = fen.split(" ", 1)
+    b = chess.Board(bp.rstrip("/") + " " + rest)
+    me = b.turn
+    out = {"K shelter": [], "K open files": [], "K attackers": [], "K safe checks": [], "queens": []}
+    att = {c: 0 for c in (chess.WHITE, chess.BLACK)}
+    for c in (chess.WHITE, chess.BLACK):
+        for sq in chess.SquareSet(b.occupied_co[c]):
+            att[c] |= b.attacks_mask(sq)
+    for side in (me, not me):
+        en = not side
+        k = b.king(side)
+        kf, kr = chess.square_file(k), chess.square_rank(k)
+        rel = kr if side == chess.WHITE else 7 - kr
+        own_p = b.pieces(chess.PAWN, side)
+        files = [f for f in (kf - 1, kf, kf + 1) if 0 <= f <= 7]
+        if rel <= 1:
+            sh = 0
+            for f in files:
+                for d in (1, 2):
+                    r = kr + d if side == chess.WHITE else kr - d
+                    if 0 <= r <= 7 and chess.square(f, r) in own_p:
+                        sh += 1
+                        break
+            out["K shelter"].append(str(sh))
+        else:
+            out["K shelter"].append("x")
+        opn = sum(1 for f in files if not (own_p & chess.BB_FILES[f]))
+        out["K open files"].append(str(opn))
+        zone = chess.BB_KING_ATTACKS[k] | chess.BB_SQUARES[k]
+        na = 0
+        for pt in (chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN):
+            for sq in b.pieces(pt, en):
+                if b.attacks_mask(sq) & zone:
+                    na += 1
+        out["K attackers"].append(str(min(na, 3)))
+        occ = b.occupied
+        chk = {chess.KNIGHT: chess.BB_KNIGHT_ATTACKS[k],
+               chess.BISHOP: chess.BB_DIAG_ATTACKS[k][chess.BB_DIAG_MASKS[k] & occ],
+               chess.ROOK: chess.BB_RANK_ATTACKS[k][chess.BB_RANK_MASKS[k] & occ]
+               | chess.BB_FILE_ATTACKS[k][chess.BB_FILE_MASKS[k] & occ]}
+        chk[chess.QUEEN] = chk[chess.BISHOP] | chk[chess.ROOK]
+        safe = 0
+        for pt in (chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN):
+            reach = 0
+            for sq in b.pieces(pt, en):
+                reach |= b.attacks_mask(sq)
+            safe |= reach & chk[pt] & ~b.occupied_co[en] & ~att[side]
+        out["K safe checks"].append(str(min(bin(safe).count("1"), 2)))
+        out["queens"].append(str(len(b.pieces(chess.QUEEN, side))))
+    return {k: f"m{v[0]} o{v[1]}" for k, v in out.items()}
+
+
+def describe_king_many(fens: list[str]) -> list[dict[str, str]]:
+    return [describe_king(f) for f in fens]
+
+
+def king_frame(fens, workers: int) -> pd.DataFrame:
+    from concurrent.futures import ProcessPoolExecutor
+    fens = list(fens)
+    chunks = [fens[i:i + 20000] for i in range(0, len(fens), 20000)]
+    rows = []
+    with ProcessPoolExecutor(workers) as ex:
+        for part in ex.map(describe_king_many, chunks):
+            rows.extend(part)
+    return pd.DataFrame(rows)
+
+
 def read(path: str, max_score: float) -> pd.DataFrame:
     files = sorted(glob.glob(os.path.join(path, "*-exp.csv"))) if os.path.isdir(path) else [path]
     df = pd.concat([pd.read_csv(f, engine="pyarrow", usecols=COLS + ["score"]) for f in files],
@@ -252,6 +329,8 @@ def main() -> int:
     ap.add_argument("--joint", default="",
                     help="comma separated descriptors: joint model (scale and offset per group of each), the "
                          "coefficients and a forward selection, instead of the tables")
+    ap.add_argument("--king", action="store_true", help="also the king safety descriptors (describe_king, slower)")
+    ap.add_argument("--workers", type=int, default=6, help="--king: processes")
     args = ap.parse_args()
 
     tr, va = read(args.train, args.max_score), read(args.val, args.max_score)
@@ -272,6 +351,9 @@ def main() -> int:
         df_["m50"] = np.minimum(src["m50"].to_numpy() // 10 * 10, 60).astype(str)
         ev = src["eval"].to_numpy()
         df_["eval level"] = pd.cut(ev, [-1e9, -400, -200, -100, -50, -20, 20, 50, 100, 200, 400, 1e9]).astype(str)
+    if args.king:
+        desc_tr = pd.concat([desc_tr, king_frame(tr["fen"], args.workers)], axis=1)
+        desc_va = pd.concat([desc_va, king_frame(va["fen"], args.workers)], axis=1)
     print("descriptors computed", flush=True)
 
     groups = {name: pool(desc_tr[name].to_numpy(), desc_va[name].to_numpy(), args.min_share)
