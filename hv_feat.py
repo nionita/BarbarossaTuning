@@ -25,6 +25,11 @@ Feature sets (--set):
              minor(s), +1 / -1 for the side to move having the queen (rook) side, see imb_features.
   katt       king attack (finding 44): attackers per piece (with and without queen), weighted attackers, zone
              squares attacked / undefended, safe flight squares, safe checks, see katt_features.
+  ptan       tangents of the passed pawn term in its parameters: t_<P> = d(ewPassPawnLev column) / d epPass<P>,
+             central difference (P - 1, P + 1) at the parameters of --ep (default the compiled ones), for P in
+             KingProx, BlockO, BlockA, Min, MyCtrl, YoCtrl (A, B, C stay: with the weight they are scale
+             degenerate). Fitted with hv_fit.py --free 't_.*' (only these weights free); the step of P is the
+             fitted weight divided by the compiled weight of ewPassPawnLev (end phase), see ptan_features.
 
 --check NAME recomputes a compiled feature column in Python and compares it with the export (e.g. ewPassPawnLev
 with the compiled epPass* parameters): a check that the harness sees the positions as the engine does.
@@ -50,6 +55,7 @@ FILE_H = FILE_A << 7
 
 # compiled passed pawn parameters (Struct/Params.hs) for --check ewPassPawnLev
 EP = dict(A=12, B=-48, C=98, KingProx=12, BlockO=11, BlockA=17, Min=30, MyCtrl=6, YoCtrl=7)
+TAN_PARAMS = ["KingProx", "BlockO", "BlockA", "Min", "MyCtrl", "YoCtrl"]
 KD = [-4, -3, -3, -3, -2, -2, -1, 0, 1, 2, 2, 3, 3, 3, 4]
 
 
@@ -105,6 +111,49 @@ PASS_NAMES = ([f"pBase{r}" for r in range(3, 8)] + [f"pCanAdv{r}" for r in range
               + [f"pWeak{r}" for r in range(3, 8)] + [f"pConn{r}" for r in range(3, 8)]
               + [f"pOwnK{d}" for d in range(1, 8)] + [f"pOppK{d}" for d in range(1, 8)]
               + ["pRookOwn", "pRookOpp"])
+
+
+def passed_pawns(board: chess.Board):
+    """The passed pawns as the engine sees them: (sign for the side to move, the arguments of old_per_pawn)."""
+    wp = int(board.pieces(chess.PAWN, chess.WHITE))
+    bp = int(board.pieces(chess.PAWN, chess.BLACK))
+    wpa, bpa = passed_sets(wp, bp)
+    att = {chess.WHITE: attacks(board, chess.WHITE), chess.BLACK: attacks(board, chess.BLACK)}
+    rq = int(board.pieces(chess.ROOK, chess.WHITE) | board.pieces(chess.QUEEN, chess.WHITE)
+             | board.pieces(chess.ROOK, chess.BLACK) | board.pieces(chess.QUEEN, chess.BLACK))
+    mover = board.turn
+    for color, pset in ((chess.WHITE, wpa), (chess.BLACK, bpa)):
+        sgn = 1 if color == mover else -1
+        mo, to = board.occupied_co[color], board.occupied_co[not color]
+        moa, toa = att[color], att[not color]
+        oking, yking = board.king(color), board.king(not color)
+        for sq in bits(pset):
+            sqbb = 1 << sq
+            if color == chess.WHITE:
+                way, behind, stop = shadow_up(sqbb), shadow_down(sqbb), sq + 8
+            else:
+                way, behind, stop = shadow_down(sqbb), shadow_up(sqbb), sq - 8
+            yield sgn, (color, sq, sqbb, way, behind, stop, mo, to, moa, toa, oking, yking, rq,
+                        None, toa & sqbb != 0, moa & sqbb != 0, mover)
+
+
+TAN_NAMES = [f"t_{p}" for p in TAN_PARAMS]
+TAN_EP = dict(EP)     # the parameters of the tangent point (--ep)
+
+
+def ptan_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """t_<P>: (column with P + 1 - column with P - 1) / 2, the column = sum over passed pawns of perPassedPawn,
+    side to move minus other (the unit of the ewPassPawnLev column). old = the column at TAN_EP."""
+    f = {n: 0.0 for n in TAN_NAMES}
+    old = 0
+    eps = {p: (dict(TAN_EP, **{p: TAN_EP[p] + 1}), dict(TAN_EP, **{p: TAN_EP[p] - 1})) for p in TAN_PARAMS}
+    for sgn, args in passed_pawns(board):
+        args = args[:13] + (phase,) + args[14:]
+        old += sgn * old_per_pawn(*args, ep=TAN_EP)
+        for p in TAN_PARAMS:
+            up, dn = eps[p]
+            f[f"t_{p}"] += sgn * (old_per_pawn(*args, ep=up) - old_per_pawn(*args, ep=dn)) / 2
+    return f, old
 
 
 def pass_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
@@ -171,8 +220,9 @@ def pass_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, in
 
 
 def old_per_pawn(color, sq, sqbb, way, behind, stop, mo, to, moa, toa, oking, yking, rq, gph, attacked, defended,
-                 mover) -> int:
-    """perPassedPawn / perPassedPawnOk of Eval/Core.hs with the compiled parameters."""
+                 mover, ep=EP) -> int:
+    """perPassedPawn / perPassedPawnOk of Eval/Core.hs with the parameters ep (default the compiled ones)."""
+    EP = ep
     if attacked and not defended and color != mover:
         return EP["Min"]
     mblo = bin(mo & way).count("1")
@@ -281,11 +331,23 @@ def katt_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, in
     return f, 0
 
 
-SETS = {"pass": (PASS_NAMES, pass_features), "imb": (IMB_NAMES, imb_features), "katt": (KATT_NAMES, katt_features)}
+SETS = {"pass": (PASS_NAMES, pass_features), "imb": (IMB_NAMES, imb_features), "katt": (KATT_NAMES, katt_features),
+        "ptan": (TAN_NAMES, ptan_features)}
+
+
+def set_ep(spec: str) -> None:
+    """--ep 'BlockO=12,Min=28': the tangent point (and the parameters of --check) differ from the compiled ones."""
+    for item in filter(None, spec.split(",")):
+        k, _, v = item.partition("=")
+        k = k.strip().removeprefix("epPass")
+        if k not in EP:
+            raise SystemExit(f"--ep: unknown parameter {k}")
+        TAN_EP[k] = int(v)
 
 
 def do_file(job):
-    src, dst, setname, check, limit = job
+    src, dst, setname, check, limit, ep = job
+    set_ep(ep)
     names, fn = SETS[setname]
     bad = n = 0
     first_bad = None
@@ -311,7 +373,7 @@ def do_file(job):
                 if limit and n >= limit:
                     break
             if fo:
-                fo.write(",".join(row) + "," + ",".join(str(f[k]) for k in names) + "\n")
+                fo.write(",".join(row) + "," + ",".join(f"{f[k]:g}" for k in names) + "\n")
         if fo:
             fo.close()
     return os.path.basename(src), n, bad, first_bad
@@ -325,13 +387,14 @@ def main() -> int:
     ap.add_argument("--check", help="compiled feature column to recompute and compare (no output)")
     ap.add_argument("--limit", type=int, default=0, help="--check: rows per file (0 = all)")
     ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--ep", default="", help="ptan: tangent point, e.g. 'BlockO=12,Min=28' (default compiled)")
     a = ap.parse_args()
     files = sorted(glob.glob(os.path.join(a.src, "*-exp.csv")))
     if not files:
         print(f"no *-exp.csv in {a.src}", file=sys.stderr)
         return 1
     if a.check:
-        jobs = [(f, None, a.set, a.check, a.limit) for f in files]
+        jobs = [(f, None, a.set, a.check, a.limit, a.ep) for f in files]
     else:
         if not a.out:
             ap.error("--out or --check")
@@ -346,7 +409,7 @@ def main() -> int:
             return 1
         with open(os.path.join(a.out, "weights.csv"), "w", newline="\n") as fo:
             fo.write("\n".join(w + [f"{n},0,0" for n in names]) + "\n")
-        jobs = [(f, os.path.join(a.out, os.path.basename(f)), a.set, None, 0) for f in files]
+        jobs = [(f, os.path.join(a.out, os.path.basename(f)), a.set, None, 0, a.ep) for f in files]
     tot = totbad = 0
     with ProcessPoolExecutor(a.workers) as ex:
         for name, n, bad, fb in ex.map(do_file, jobs):

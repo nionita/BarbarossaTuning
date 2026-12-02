@@ -77,6 +77,8 @@ class Problem:
         if q > 0:
             self.target = (1 - q) * self.target + q * expit(d.score / kq)
         self.nh = len(d.names) if spec.hce else 0
+        # free HCE weights (nh x 2, mid / end); the others stay at their compiled values (--free)
+        self.hfree = None
         self.np_ = hd.N_PST if spec.pst else 0
         # per source (other than the first): an offset, and with source_k a factor of k (exp of a log)
         self.source_k = source_k
@@ -96,7 +98,9 @@ class Problem:
         """The same model (and parameter units) on other data (with the same sources), unweighted."""
         if d.sources != self.d.sources:
             raise ValueError(f"sources {d.sources} differ from {self.d.sources}")
-        return Problem(self.spec, d, self.q, self.kq, self.hscale, self.source_k)
+        p = Problem(self.spec, d, self.q, self.kq, self.hscale, self.source_k)
+        p.hfree = self.hfree
+        return p
 
     def split(self, x: np.ndarray):
         c = C_SCALE * x[0]
@@ -188,6 +192,10 @@ def fit(prob: Problem, x0: np.ndarray, maxiter: int) -> tuple[np.ndarray, int]:
     if prob.spec.hce:
         bounds = [(None, None)] * len(x0)
         bounds[1] = (x0[1], x0[1])
+        if prob.hfree is not None:
+            for j, free in enumerate(prob.hfree.T.ravel()):
+                if not free:
+                    bounds[2 + j] = (0.0, 0.0)
     res = minimize(prob.fun, x0, jac=True, method="L-BFGS-B", bounds=bounds,
                    options={"maxiter": maxiter, "maxfun": 2 * maxiter, "ftol": 1e-11, "gtol": 1e-8})
     return res.x, res.nit
@@ -252,6 +260,9 @@ def main() -> int:
     ap.add_argument("--drop", default="",
                     help="comma separated HCE weight names to remove: their contribution (compiled weights) is taken "
                          "out of the eval and they are written with weight 0 to the configs")
+    ap.add_argument("--free", default="",
+                    help="regex: with free HCE weights only the weights whose name matches are free, the others stay "
+                         "at their compiled values; 'NAME.mid' / 'NAME.end' are matched too (e.g. 't_.*[.]end')")
     ap.add_argument("--weight", default="",
                     help="with --sources: loss weights of sources, 'REGEX=FACTOR;...' (e.g. '^u[gbcr]=5'), training "
                          "only (selection and test unweighted)")
@@ -315,7 +326,11 @@ def main() -> int:
             + ", ".join(f"{s} x{w:g} ({100 * sh:.1f}%)" for s, w, sh in zip(srcs, sweights, share)))
 
     def problem(spec: Spec) -> Problem:
-        return Problem(spec, train, args.q, args.kq, source_k=args.source_k, sweights=sweights)
+        p = Problem(spec, train, args.q, args.kq, source_k=args.source_k, sweights=sweights)
+        if args.free and p.nh:
+            p.hfree = np.array([[bool(re.fullmatch(args.free, n) or re.fullmatch(args.free, f"{n}.{ph}"))
+                                 for ph in ("mid", "end")] for n in train.names])
+        return p
 
     results: dict[str, dict] = {}
     xs: dict[str, np.ndarray] = {}
