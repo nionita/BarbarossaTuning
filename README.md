@@ -36,6 +36,7 @@ License: MIT, see `LICENSE`.
 | `hv_fit.py` | how much the HCE misses: baseline, gen3 ceiling, HCE + PST, refitted HCE (+ PST) on held-out data |
 | `env_dlls.py` | lets the conda env's `python.exe` run without activation (DLL path for numpy) |
 | `hv_prep_sp.py` | SelfPlay `--data` files -> game disjoint training / validation files (whole shards held out) |
+| `hv_feat.py` | candidate eval features from the FEN appended to `TuneSGD -X` exports (weights.csv extended at 0) for `hv_fit.py`: a term is tested on the data before it is written in Haskell; `--check` recomputes a compiled column (passed pawns: exact); sets: `pass` |
 | `hv_cfg.py` | candidate config from `hv_fit.py` output: refitted HCE weights and / or PST (`pst.*` lines), `--placement` |
 | `hv_cand_eval.py` | yardstick: loss of candidate evals on held-out on-policy games with real results, game block bootstrap |
 | `hv_decomp.py` | split a fitted PST into material part (per piece means) and placement, loss of each part |

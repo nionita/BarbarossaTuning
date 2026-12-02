@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+"""Candidate eval features for the fit: append feature columns to TuneSGD -X exports.
+
+Computes features from the FEN of every row of the export files (TuneSGD -X, see hv_data.py) and writes the files
+with the new columns appended into an output directory, together with weights.csv extended by the new names at
+weight 0. hv_fit.py then fits them like the compiled weights (from 0, without ridge): a candidate term is tested
+on the data before it is written in Haskell (skill eval-term-test). Features are counts from the view of the side
+to move (mover minus other), as the eval's own feature columns; the fit gives each a mid and an end weight.
+
+Feature sets (--set):
+  pass       passed pawns as additive features (Eval/EVAL-REVIEW-EXISTING.md 2), the relative rank r of the pawn
+             in classes R = 3 (ranks 2, 3), 4, 5, 6, 7:
+               pBase<R>    passed pawn
+               pCanAdv<R>  stop square empty
+               pSafeAdv<R> stop square empty and not attacked by the opponent or defended by the owner
+               pFree<R>    (R >= 5) no enemy piece and no enemy attack on the path to the promotion square
+               pWeak<R>    attacked, not defended, the owner not to move (the case of epPassMin)
+               pConn<R>    defended by an own pawn or with an own pawn beside it
+               pOwnK<d>    own king at distance d (1..7) from the stop square, weighted by r - 1
+               pOppK<d>    enemy king at distance d from the stop square, weighted by r - 1
+               pRookOwn    own rook or queen behind the pawn on its file with line of sight
+               pRookOpp    enemy rook or queen behind with line of sight
+             The passed pawn definition and the attack maps are those of the engine (Moves/Core.hs).
+
+--check NAME recomputes a compiled feature column in Python and compares it with the export (e.g. ewPassPawnLev
+with the compiled epPass* parameters): a check that the harness sees the positions as the engine does.
+
+Example:
+    python hv_feat.py --set pass --src exp-train --out exp-pass-train
+    python hv_fit.py --train exp-pass-train --val exp-pass-val --out fit-pass --models hce,hce-tuned --drop ewPassPawnLev
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import glob
+import os
+import shutil
+import sys
+from concurrent.futures import ProcessPoolExecutor
+
+import chess
+
+FILE_A = 0x0101010101010101
+FILE_H = FILE_A << 7
+
+# compiled passed pawn parameters (Struct/Params.hs) for --check ewPassPawnLev
+EP = dict(A=12, B=-48, C=98, KingProx=12, BlockO=11, BlockA=17, Min=30, MyCtrl=6, YoCtrl=7)
+KD = [-4, -3, -3, -3, -2, -2, -1, 0, 1, 2, 2, 3, 3, 3, 4]
+
+
+def shadow_up(b: int) -> int:
+    s = 0
+    b = (b << 8) & 0xFFFFFFFFFFFFFFFF
+    while b:
+        s |= b
+        b = (b << 8) & 0xFFFFFFFFFFFFFFFF
+    return s
+
+
+def shadow_down(b: int) -> int:
+    s = 0
+    b >>= 8
+    while b:
+        s |= b
+        b >>= 8
+    return s
+
+
+def passed_sets(wp: int, bp: int) -> tuple[int, int]:
+    """whitePassed / blackPassed of Moves/Core.hs."""
+    bl = ((bp & ~FILE_A) >> 1)
+    br = ((bp & ~FILE_H) << 1) & 0xFFFFFFFFFFFFFFFF
+    wpa = wp & ~shadow_down(bl | br | bp | wp)
+    wl = ((wp & ~FILE_A) >> 1)
+    wr = ((wp & ~FILE_H) << 1) & 0xFFFFFFFFFFFFFFFF
+    bpa = bp & ~shadow_up(wl | wr | wp | bp)
+    return wpa, bpa
+
+
+def attacks(board: chess.Board, color: bool) -> int:
+    a = 0
+    for sq in chess.SquareSet(board.occupied_co[color]):
+        a |= board.attacks_mask(sq)
+    return a
+
+
+def rank_class(r: int) -> int:
+    return 3 if r <= 3 else r
+
+
+def bits(b: int):
+    while b:
+        lsb = b & -b
+        yield lsb.bit_length() - 1
+        b ^= lsb
+
+
+PASS_NAMES = ([f"pBase{r}" for r in range(3, 8)] + [f"pCanAdv{r}" for r in range(3, 8)]
+              + [f"pSafeAdv{r}" for r in range(3, 8)] + [f"pFree{r}" for r in range(5, 8)]
+              + [f"pWeak{r}" for r in range(3, 8)] + [f"pConn{r}" for r in range(3, 8)]
+              + [f"pOwnK{d}" for d in range(1, 8)] + [f"pOppK{d}" for d in range(1, 8)]
+              + ["pRookOwn", "pRookOpp"])
+
+
+def pass_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    wp = int(board.pieces(chess.PAWN, chess.WHITE))
+    bp = int(board.pieces(chess.PAWN, chess.BLACK))
+    wpa, bpa = passed_sets(wp, bp)
+    att = {chess.WHITE: attacks(board, chess.WHITE), chess.BLACK: attacks(board, chess.BLACK)}
+    occ = board.occupied
+    rq = int(board.pieces(chess.ROOK, chess.WHITE) | board.pieces(chess.QUEEN, chess.WHITE)
+             | board.pieces(chess.ROOK, chess.BLACK) | board.pieces(chess.QUEEN, chess.BLACK))
+    mover = board.turn
+    f = {n: 0 for n in PASS_NAMES}
+    old = 0
+    for color, pset in ((chess.WHITE, wpa), (chess.BLACK, bpa)):
+        sgn = 1 if color == mover else -1
+        mo, to = board.occupied_co[color], board.occupied_co[not color]
+        moa, toa = att[color], att[not color]
+        oking = board.king(color)
+        yking = board.king(not color)
+        own_pawns = wp if color == chess.WHITE else bp
+        for sq in bits(pset):
+            sqbb = 1 << sq
+            if color == chess.WHITE:
+                way, behind, stop = shadow_up(sqbb), shadow_down(sqbb), sq + 8
+                r = chess.square_rank(sq) + 1
+            else:
+                way, behind, stop = shadow_down(sqbb), shadow_up(sqbb), sq - 8
+                r = 8 - chess.square_rank(sq)
+            R = rank_class(r)
+            stopbb = 1 << stop
+            defended = moa & sqbb != 0
+            attacked = toa & sqbb != 0
+            f[f"pBase{R}"] += sgn
+            if not occ & stopbb:
+                f[f"pCanAdv{R}"] += sgn
+                if not toa & stopbb or moa & stopbb:
+                    f[f"pSafeAdv{R}"] += sgn
+            if R >= 5 and not (to & way) and not (toa & way):
+                f[f"pFree{R}"] += sgn
+            if attacked and not defended and color != mover:
+                f[f"pWeak{R}"] += sgn
+            fl = chess.square_file(sq)
+            side = 0
+            if fl > 0: side |= 1 << (sq - 1)
+            if fl < 7: side |= 1 << (sq + 1)
+            pdef = chess.BB_PAWN_ATTACKS[not color][sq] & own_pawns
+            if pdef or side & own_pawns:
+                f[f"pConn{R}"] += sgn
+            od = chess.square_distance(oking, stop)
+            yd = chess.square_distance(yking, stop)
+            if od: f[f"pOwnK{od}"] += sgn * (r - 1)
+            if yd: f[f"pOppK{yd}"] += sgn * (r - 1)
+            if rq & behind:
+                # the first piece behind the pawn on its file is a rook or queen: line of sight
+                b = behind & occ
+                first = (b.bit_length() - 1) if color == chess.WHITE else ((b & -b).bit_length() - 1)
+                if b and (1 << first) & rq:
+                    if (1 << first) & mo: f["pRookOwn"] += sgn
+                    else: f["pRookOpp"] += sgn
+            if check:
+                old += sgn * old_per_pawn(color, sq, sqbb, way, behind, stop, mo, to, moa, toa, oking, yking,
+                                          rq, phase, attacked, defended, mover)
+    return f, old
+
+
+def old_per_pawn(color, sq, sqbb, way, behind, stop, mo, to, moa, toa, oking, yking, rq, gph, attacked, defended,
+                 mover) -> int:
+    """perPassedPawn / perPassedPawnOk of Eval/Core.hs with the compiled parameters."""
+    if attacked and not defended and color != mover:
+        return EP["Min"]
+    mblo = bin(mo & way).count("1")
+    yblo = bin(to & way).count("1")
+    rb = behind & rq
+    mebehind = rb & mo != 0 and rb & to == 0
+    yobehind = rb & mo == 0 and rb & to != 0
+    bbmy = way if mebehind else moa & way
+    bbyo = (way & ~bbmy) if yobehind else toa & (way & ~bbmy)
+    myctrl, yoctrl = bin(bbmy).count("1"), bin(bbyo).count("1")
+    x = 8 - bin(way).count("1")
+    pmax = (EP["A"] * x + EP["B"]) * x + EP["C"]
+    mdis = chess.square_distance(oking, stop)
+    ydis = chess.square_distance(yking, stop)
+    kingprx = (KD[7 + mdis - ydis] * EP["KingProx"] * (256 - gph)) >> 8
+    val1 = (pmax * (128 - kingprx) * (128 - EP["BlockO"] * mblo)) >> 14
+    val2 = (val1 * (128 - EP["BlockA"] * yblo)) >> 7
+    return (val2 * (128 + EP["MyCtrl"] * myctrl) * (128 - EP["YoCtrl"] * yoctrl)) >> 14
+
+
+SETS = {"pass": (PASS_NAMES, pass_features)}
+
+
+def do_file(job):
+    src, dst, setname, check, limit = job
+    names, fn = SETS[setname]
+    bad = n = 0
+    first_bad = None
+    with open(src, newline="") as fi:
+        rd = csv.reader(fi)
+        head = next(rd)
+        ifen, iph = head.index("fen"), head.index("phase")
+        ichk = head.index(check) if check else -1
+        fo = open(dst, "w", newline="\n") if dst else None
+        if fo:
+            fo.write(",".join(head + names) + "\n")
+        for row in rd:
+            fen = row[ifen]
+            bp, sp, rest = fen.partition(" ")
+            board = chess.Board(bp.rstrip("/") + sp + rest)   # engine FENs may end the board with "/"
+            f, old = fn(board, int(row[iph]), bool(check))
+            if check:
+                n += 1
+                if old != int(row[ichk]):
+                    bad += 1
+                    if first_bad is None:
+                        first_bad = (row[ifen], old, row[ichk])
+                if limit and n >= limit:
+                    break
+            if fo:
+                fo.write(",".join(row) + "," + ",".join(str(f[k]) for k in names) + "\n")
+        if fo:
+            fo.close()
+    return os.path.basename(src), n, bad, first_bad
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--set", required=True, choices=sorted(SETS))
+    ap.add_argument("--src", required=True, help="directory with *-exp.csv and weights.csv")
+    ap.add_argument("--out", help="output directory (not with --check)")
+    ap.add_argument("--check", help="compiled feature column to recompute and compare (no output)")
+    ap.add_argument("--limit", type=int, default=0, help="--check: rows per file (0 = all)")
+    ap.add_argument("--workers", type=int, default=6)
+    a = ap.parse_args()
+    files = sorted(glob.glob(os.path.join(a.src, "*-exp.csv")))
+    if not files:
+        print(f"no *-exp.csv in {a.src}", file=sys.stderr)
+        return 1
+    if a.check:
+        jobs = [(f, None, a.set, a.check, a.limit) for f in files]
+    else:
+        if not a.out:
+            ap.error("--out or --check")
+        os.makedirs(a.out, exist_ok=True)
+        names = SETS[a.set][0]
+        with open(os.path.join(a.src, "weights.csv")) as fi:
+            w = fi.read().rstrip("\n").split("\n")
+        have = {l.split(",")[0] for l in w[1:]}
+        clash = [n for n in names if n in have]
+        if clash:
+            print(f"feature names already in weights.csv: {clash}", file=sys.stderr)
+            return 1
+        with open(os.path.join(a.out, "weights.csv"), "w", newline="\n") as fo:
+            fo.write("\n".join(w + [f"{n},0,0" for n in names]) + "\n")
+        jobs = [(f, os.path.join(a.out, os.path.basename(f)), a.set, None, 0) for f in files]
+    tot = totbad = 0
+    with ProcessPoolExecutor(a.workers) as ex:
+        for name, n, bad, fb in ex.map(do_file, jobs):
+            if a.check:
+                tot += n
+                totbad += bad
+                print(f"{name}: {n} rows, {bad} differ" + (f", first {fb}" if fb else ""), flush=True)
+            else:
+                print(f"{name} done", flush=True)
+    if a.check:
+        print(f"check {a.check}: {tot} rows, {totbad} differ")
+        return 1 if totbad else 0
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
