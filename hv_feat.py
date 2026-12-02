@@ -21,6 +21,8 @@ Feature sets (--set):
                pRookOwn    own rook or queen behind the pawn on its file with line of sight
                pRookOpp    enemy rook or queen behind with line of sight
              The passed pawn definition and the attack maps are those of the engine (Moves/Core.hs).
+  imb        material imbalances (finding 42): queen against rook (+ minor, + rook, three minors), rook against
+             minor(s), +1 / -1 for the side to move having the queen (rook) side, see imb_features.
 
 --check NAME recomputes a compiled feature column in Python and compares it with the export (e.g. ewPassPawnLev
 with the compiled epPass* parameters): a check that the harness sees the positions as the engine does.
@@ -189,7 +191,29 @@ def old_per_pawn(color, sq, sqbb, way, behind, stop, mo, to, moa, toa, oking, yk
     return (val2 * (128 + EP["MyCtrl"] * myctrl) * (128 - EP["YoCtrl"] * yoctrl)) >> 14
 
 
-SETS = {"pass": (PASS_NAMES, pass_features)}
+IMB_NAMES = ["iQvR", "iQvRm", "iQvRR", "iQvmmm", "iRvm", "iRvmm", "iRmvQ2"]
+
+
+def imb_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """Material imbalances (finding 42): +1 when the side to move has the queen (rook) side of the pattern, -1 when
+    the other side has it. Differences dq, dr, dm (queens, rooks, minors) of side to move minus other:
+      iQvR    Q+1 R-1 m 0      iQvRm   Q+1 R-1 m-1      iQvRR   Q+1 R-2 m 0     iQvmmm  Q+1 R 0 m-3
+      iRvm    Q 0 R+1 m-1 (the exchange)                iRvmm   Q 0 R+1 m-2      iRmvQ2  Q+1 R-1 m-2"""
+    def n(p, c):
+        return len(board.pieces(p, c))
+    me, op = board.turn, not board.turn
+    dq = n(chess.QUEEN, me) - n(chess.QUEEN, op)
+    dr = n(chess.ROOK, me) - n(chess.ROOK, op)
+    dm = n(chess.BISHOP, me) + n(chess.KNIGHT, me) - n(chess.BISHOP, op) - n(chess.KNIGHT, op)
+    pats = {"iQvR": (1, -1, 0), "iQvRm": (1, -1, -1), "iQvRR": (1, -2, 0), "iQvmmm": (1, 0, -3),
+            "iRvm": (0, 1, -1), "iRvmm": (0, 1, -2), "iRmvQ2": (1, -1, -2)}
+    f = {}
+    for k, p in pats.items():
+        f[k] = 1 if (dq, dr, dm) == p else (-1 if (dq, dr, dm) == tuple(-x for x in p) else 0)
+    return f, 0
+
+
+SETS = {"pass": (PASS_NAMES, pass_features), "imb": (IMB_NAMES, imb_features)}
 
 
 def do_file(job):
