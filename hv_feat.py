@@ -23,6 +23,8 @@ Feature sets (--set):
              The passed pawn definition and the attack maps are those of the engine (Moves/Core.hs).
   imb        material imbalances (finding 42): queen against rook (+ minor, + rook, three minors), rook against
              minor(s), +1 / -1 for the side to move having the queen (rook) side, see imb_features.
+  katt       king attack (finding 44): attackers per piece (with and without queen), weighted attackers, zone
+             squares attacked / undefended, safe flight squares, safe checks, see katt_features.
 
 --check NAME recomputes a compiled feature column in Python and compares it with the export (e.g. ewPassPawnLev
 with the compiled epPass* parameters): a check that the harness sees the positions as the engine does.
@@ -213,7 +215,73 @@ def imb_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int
     return f, 0
 
 
-SETS = {"pass": (PASS_NAMES, pass_features), "imb": (IMB_NAMES, imb_features)}
+KATT_NAMES = ([f"kaN{i}" for i in range(1, 5)] + [f"kaQN{i}" for i in range(1, 5)]
+              + ["kaW", "kaZone", "kaZoneUndef", "kaFlight", "kaChk", "kaChkQ"])
+
+
+def katt_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """King attack (Eval/EVAL-REVIEW-EXISTING.md 1, finding 44), the attack of the side to move on the enemy king
+    minus the attack of the other side; zone = the 8 squares next to the king:
+      kaN<i>      i attacking pieces (knights, bishops, rooks, queens, counted per piece) touch the zone, 4 = 4+
+      kaQN<i>     the same, only when the attacker has a queen
+      kaW         weighted attackers: N 2, B 2, R 3, Q 5
+      kaZone      zone squares attacked by the attacker (any piece, pawns and king too)
+      kaZoneUndef zone squares attacked and not defended by a piece of the defender other than its king
+      kaFlight    safe flight squares of the king (empty or attacker's piece, not attacked): counts against
+      kaChk       squares from which a knight, bishop, rook or queen of the attacker gives a safe check now
+      kaChkQ      the same for the queen only"""
+    att, by = {}, {}
+    for c in (chess.WHITE, chess.BLACK):
+        a, a_nok = 0, 0
+        for sq in chess.SquareSet(board.occupied_co[c]):
+            m = board.attacks_mask(sq)
+            a |= m
+            if board.piece_type_at(sq) != chess.KING:
+                a_nok |= m
+        att[c], by[c] = a, a_nok
+    f = {n: 0 for n in KATT_NAMES}
+    occ = board.occupied
+    W = {chess.KNIGHT: 2, chess.BISHOP: 2, chess.ROOK: 3, chess.QUEEN: 5}
+    for s in (chess.WHITE, chess.BLACK):
+        sgn = 1 if s == board.turn else -1
+        e = not s
+        k = board.king(e)
+        zone = chess.BB_KING_ATTACKS[k]
+        n = w = 0
+        reach = {}
+        for pt in (chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN):
+            r = 0
+            for sq in board.pieces(pt, s):
+                m = board.attacks_mask(sq)
+                r |= m
+                if m & zone:
+                    n += 1
+                    w += W[pt]
+            reach[pt] = r
+        if n:
+            f[f"kaN{min(n, 4)}"] += sgn
+            if board.pieces(chess.QUEEN, s):
+                f[f"kaQN{min(n, 4)}"] += sgn
+        f["kaW"] += sgn * w
+        za = zone & att[s]
+        f["kaZone"] += sgn * bin(za).count("1")
+        f["kaZoneUndef"] += sgn * bin(za & ~by[e]).count("1")
+        f["kaFlight"] += sgn * bin(zone & ~board.occupied_co[e] & ~att[s]).count("1")
+        chk = {chess.KNIGHT: chess.BB_KNIGHT_ATTACKS[k],
+               chess.BISHOP: chess.BB_DIAG_ATTACKS[k][chess.BB_DIAG_MASKS[k] & occ],
+               chess.ROOK: chess.BB_RANK_ATTACKS[k][chess.BB_RANK_MASKS[k] & occ]
+               | chess.BB_FILE_ATTACKS[k][chess.BB_FILE_MASKS[k] & occ]}
+        chk[chess.QUEEN] = chk[chess.BISHOP] | chk[chess.ROOK]
+        free = ~board.occupied_co[s] & ~att[e]
+        sc = 0
+        for pt in (chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN):
+            sc |= reach[pt] & chk[pt] & free
+        f["kaChk"] += sgn * bin(sc).count("1")
+        f["kaChkQ"] += sgn * bin(reach[chess.QUEEN] & chk[chess.QUEEN] & free).count("1")
+    return f, 0
+
+
+SETS = {"pass": (PASS_NAMES, pass_features), "imb": (IMB_NAMES, imb_features), "katt": (KATT_NAMES, katt_features)}
 
 
 def do_file(job):
