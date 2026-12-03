@@ -15,6 +15,9 @@ Descriptors (stronger side = sign of the eval, as the engine's drawScale), chose
             of the eval's shape), it shows how much of the headroom is the sigmoid's form
     sigsp   sig crossed with the stronger side's pawns (0, 1, 2, 3-4, 5+)
     phsp    phase bucket crossed with the stronger side's pawns (as sigsp) and pdiff (<= 0, 1, >= 2)
+    npc     number of pieces without pawns of both sides (12 or more together)
+    sigl    only the signatures of --sig-list (a compact table for the engine), the others no factor
+    php     phase bucket crossed with the stronger side's pawns (as sigsp)
     sigph   sig crossed with three phase ranges (< 64, < 160, else): an upper bound of a table by both
 Ridge --ridge on the log factors. Fitted on the training data, the loss reported on selection (a_*) and test (b_*),
 in % against the compiled eval with its own fitted c and k (as hv_headroom.py).
@@ -50,7 +53,8 @@ def read(files, source_re):
         df["src"] = m.group(1) if m else os.path.basename(f)
         parts.append(df)
     df = pd.concat(parts, ignore_index=True)
-    return df[np.abs(df["score"]) <= 2000].reset_index(drop=True)
+    # special evals (exact scores in play) do not pass through the scaling
+    return df[(np.abs(df["score"]) <= 2000) & (df["special"] == 0)].reset_index(drop=True)
 
 
 def describe(fens, evals):
@@ -98,7 +102,7 @@ def npieces(sig):
     return len(sig.replace(" ocb", "").replace(" v ", ""))
 
 
-def columns(d, desc, keep_sigs):
+def columns(d, desc, keep_sigs, sig_list=()):
     """Category labels per descriptor (one-hot columns are built over the union of the training labels)."""
     labels = {}
     sig = np.where(np.isin(d["sig"], keep_sigs), d["sig"],
@@ -125,6 +129,13 @@ def columns(d, desc, keep_sigs):
             else:
                 pdb = np.digitize(d["sp"].astype(int) - d["wp"], [1, 2])
                 labels[k] = np.array([f"ph{p} p{b} d{q}" for p, b, q in zip(ph, spb, pdb)], dtype=object)
+        elif k == "npc":
+            labels[k] = np.array([f"n{min(npieces(s), 12)}" for s in d["sig"]], dtype=object)
+        elif k == "sigl":
+            labels[k] = np.where(np.isin(d["sig"], list(sig_list)), d["sig"], None)
+        elif k == "php":
+            spb = np.digitize(d["sp"], [1, 2, 3, 5])
+            labels[k] = np.array([f"ph{p} p{b}" for p, b in zip(ph, spb)], dtype=object)
         elif k == "sigph":
             rng = np.where(ph < 64, "E", np.where(ph < 160, "M", "O"))
             labels[k] = np.array([f"{s} |{g}" for s, g in zip(sig, rng)], dtype=object)
@@ -178,6 +189,7 @@ def main() -> int:
     ap.add_argument("--sources", default=r"^(?:[ab]_)?(.+?)-(?:tr|va)-")
     ap.add_argument("--min-rows", type=int, default=2000, help="training rows of a signature of its own")
     ap.add_argument("--ridge", type=float, default=1e-6)
+    ap.add_argument("--sig-list", default="", help="signatures of the descriptor sigl, comma separated ('B v ,R v R')")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     t0 = time.time()
@@ -198,8 +210,10 @@ def main() -> int:
 
     vc = tr["sig"].value_counts()
     keep_sigs = np.array(vc[vc >= a.min_rows].index, dtype=object)
-    labs = {k: columns(d, desc, keep_sigs) for k, d in parts.items()}
-    vocab = {k: {v: i for i, v in enumerate(sorted(set(labs["train"][k])))} for k in desc}
+    sig_list = [s for s in a.sig_list.split(",") if s.strip()]  # no strip: "B v " ends with a blank
+    labs = {k: columns(d, desc, keep_sigs, sig_list) for k, d in parts.items()}
+    vocab = {k: {v: i for i, v in enumerate(sorted(x for x in set(labs["train"][k]) if x is not None))}
+             for k in desc}
     xs = {k: onehot(labs[k], vocab) for k in parts}
     names = [f"{k}:{v}" for k in desc for v in sorted(vocab[k], key=vocab[k].get)]
     print(f"descriptors {', '.join(desc)}: {len(names)} factors, signatures of their own {len(keep_sigs)} "
