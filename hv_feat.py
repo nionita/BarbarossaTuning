@@ -48,6 +48,14 @@ Feature sets (--set):
                hMiss, hR3, hR4      own shelter pawn (nearest, not behind the king) missing / on rank 3 / >= 4
                                     (on rank 2: none); hEdge: missing on the a or h file; hOpen: no pawn at all
              see storm_features.
+  threat     threatened pieces of both sides (S14; the eval's enPrise counts only the mover's): a piece is
+             threatened when attacked and not defended, or attacked by a less valuable piece (values 1, 3, 3, 5, 9
+             as enPrise; kings do not count as cheaper attackers). Not differences: mover (m) and other (o) apart,
+             the mover can react, the other cannot:
+               tM1, tM2   value of the most valuable / second most valuable threatened piece of the mover
+               tM2n       1 when the mover has two or more threatened pieces
+               tO1, tO2   the same for the other side's pieces (capturable by the mover), tO2n
+             --check ewEnpHanging recomputes the hanging part of enPrise; see threat_features.
 
 --check NAME recomputes a compiled feature column in Python and compares it with the export (e.g. ewPassPawnLev
 with the compiled epPass* parameters): a check that the harness sees the positions as the engine does.
@@ -350,6 +358,38 @@ def storm_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, i
     return {k: me[k] - op[k] for k in STORM_NAMES}, 0
 
 
+THREAT_NAMES = ["tM1", "tM2", "tM2n", "tO1", "tO2", "tO2n"]
+THREAT_VAL = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 100}
+
+
+def threat_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """Threatened pieces of the mover and of the other side (see the docstring); check value: the hanging
+    material of the mover (ewEnpHanging column of enPrise)."""
+    def side(c):
+        own_att = attacks(board, c)
+        vals = []
+        hanging = 0
+        for pt in (chess.PAWN, chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN):
+            v = THREAT_VAL[pt]
+            for sq in board.pieces(pt, c):
+                atk = board.attackers(not c, sq)
+                if not atk:
+                    continue
+                undefended = not (own_att >> sq) & 1
+                if undefended:
+                    hanging += v
+                cheaper = any(THREAT_VAL[board.piece_type_at(a)] < v for a in atk)
+                if undefended or cheaper:
+                    vals.append(v)
+        vals.sort(reverse=True)
+        v1 = vals[0] if vals else 0
+        v2 = vals[1] if len(vals) > 1 else 0
+        return v1, v2, int(len(vals) > 1), hanging
+    m1, m2, mn, mh = side(board.turn)
+    o1, o2, on, _ = side(not board.turn)
+    return {"tM1": m1, "tM2": m2, "tM2n": mn, "tO1": o1, "tO2": o2, "tO2n": on}, mh
+
+
 KATT_NAMES = ([f"kaN{i}" for i in range(1, 5)] + [f"kaQN{i}" for i in range(1, 5)]
               + ["kaW", "kaZone", "kaZoneUndef", "kaFlight", "kaChk", "kaChkQ"])
 
@@ -481,7 +521,8 @@ def kstan_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, i
 
 SETS = {"pass": (PASS_NAMES, pass_features), "imb": (IMB_NAMES, imb_features), "katt": (KATT_NAMES, katt_features),
         "ptan": (TAN_NAMES, ptan_features), "kstan": (KS_NAMES, kstan_features),
-        "comb": (COMB_NAMES, comb_features), "storm": (STORM_NAMES, storm_features)}
+        "comb": (COMB_NAMES, comb_features), "storm": (STORM_NAMES, storm_features),
+        "threat": (THREAT_NAMES, threat_features)}
 
 
 def set_ep(spec: str) -> None:
