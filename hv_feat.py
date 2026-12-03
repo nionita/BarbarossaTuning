@@ -34,6 +34,12 @@ Feature sets (--set):
              branch kspar on): t_Ks<P> = d(ewKingSafe column) / d epKs<P> by central differences of KS_STEP,
              at the point of --ep (e.g. 'KsFine=1'), see kstan_features. Fit with hv_fit.py --free 't_Ks.*[.]mid'
              (ewKingSafe is a middle game weight, 1 / 0); the step of P = fitted weight / 1.
+  comb       piece combinations and piece values by pawns (the material of the eval is linear, in the PST):
+               cQN, cQB   queen together with at least one knight (bishop)
+               cPcs       number of pieces (knights, bishops, rooks, queens)
+               cNP, cBP, cRP   knights (bishops, rooks) times (own pawns - 5)
+               cNPa, cBPa      knights (bishops) times (all pawns - 10)
+             see comb_features.
 
 --check NAME recomputes a compiled feature column in Python and compares it with the export (e.g. ewPassPawnLev
 with the compiled epPass* parameters): a check that the harness sees the positions as the engine does.
@@ -273,6 +279,24 @@ def imb_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int
     return f, 0
 
 
+COMB_NAMES = ["cQN", "cQB", "cPcs", "cNP", "cBP", "cRP", "cNPa", "cBPa"]
+
+
+def comb_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """Piece combinations and piece values by the number of pawns, side to move minus other (see the docstring)."""
+    allp = len(board.pieces(chess.PAWN, chess.WHITE)) + len(board.pieces(chess.PAWN, chess.BLACK))
+
+    def side(c):
+        def n(p):
+            return len(board.pieces(p, c))
+        q, r, b, k, pw = n(chess.QUEEN), n(chess.ROOK), n(chess.BISHOP), n(chess.KNIGHT), n(chess.PAWN)
+        return {"cQN": int(q > 0 and k > 0), "cQB": int(q > 0 and b > 0), "cPcs": q + r + b + k,
+                "cNP": k * (pw - 5), "cBP": b * (pw - 5), "cRP": r * (pw - 5),
+                "cNPa": k * (allp - 10), "cBPa": b * (allp - 10)}
+    me, op = side(board.turn), side(not board.turn)
+    return {k: me[k] - op[k] for k in COMB_NAMES}, 0
+
+
 KATT_NAMES = ([f"kaN{i}" for i in range(1, 5)] + [f"kaQN{i}" for i in range(1, 5)]
               + ["kaW", "kaZone", "kaZoneUndef", "kaFlight", "kaChk", "kaChkQ"])
 
@@ -403,7 +427,8 @@ def kstan_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, i
 
 
 SETS = {"pass": (PASS_NAMES, pass_features), "imb": (IMB_NAMES, imb_features), "katt": (KATT_NAMES, katt_features),
-        "ptan": (TAN_NAMES, ptan_features), "kstan": (KS_NAMES, kstan_features)}
+        "ptan": (TAN_NAMES, ptan_features), "kstan": (KS_NAMES, kstan_features),
+        "comb": (COMB_NAMES, comb_features)}
 
 
 def set_ep(spec: str) -> None:

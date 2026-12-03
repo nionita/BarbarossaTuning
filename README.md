@@ -36,7 +36,7 @@ License: MIT, see `LICENSE`.
 | `hv_fit.py` | how much the HCE misses: baseline, gen3 ceiling, HCE + PST, refitted HCE (+ PST) on held-out data |
 | `env_dlls.py` | lets the conda env's `python.exe` run without activation (DLL path for numpy) |
 | `hv_prep_sp.py` | SelfPlay `--data` files -> game disjoint training / validation files (whole shards held out) |
-| `hv_feat.py` | candidate eval features from the FEN appended to `TuneSGD -X` exports (weights.csv extended at 0) for `hv_fit.py`: a term is tested on the data before it is written in Haskell; `--check` recomputes a compiled column (passed pawns: exact); sets: `pass`, `imb`, `katt`, `ptan`, `kstan` (tangents of the passed pawn and king attack constants, fitted with `hv_fit.py --free`) |
+| `hv_feat.py` | candidate eval features from the FEN appended to `TuneSGD -X` exports (weights.csv extended at 0) for `hv_fit.py`: a term is tested on the data before it is written in Haskell; `--check` recomputes a compiled column (passed pawns: exact); sets: `pass`, `imb`, `katt`, `comb` (piece combinations, piece values by pawns), `ptan`, `kstan` (tangents of the passed pawn and king attack constants, fitted with `hv_fit.py --free`) |
 | `hv_bias.py` | bias tables: per group of a descriptor (material, pawn structure, 50 moves counter; `--king`: shelter, open files, attackers on the king zone, safe checks) an own offset and k, fitted on training and measured on held-out games; `--joint` with forward selection |
 | `hv_cfg.py` | candidate config from `hv_fit.py` output: refitted HCE weights and / or PST (`pst.*` lines), `--placement` |
 | `hv_cand_eval.py` | yardstick: loss of candidate evals on held-out on-policy games with real results, game block bootstrap |
