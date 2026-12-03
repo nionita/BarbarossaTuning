@@ -40,6 +40,14 @@ Feature sets (--set):
                cNP, cBP, cRP   knights (bishops, rooks) times (own pawns - 5)
                cNPa, cBPa      knights (bishops) times (all pawns - 10)
              see comb_features.
+  storm      pawn storm and shelter on the king's files (Eval/EVAL-REVIEW-MISSING.md 2): the three files around
+             the king (king file clipped to b..g), ranks relative to the king's own back rank, counts of files:
+               sS3, sS4, sS5, sS6   nearest enemy pawn on relative rank <= 3, 4, 5, >= 6 (no enemy pawn: none)
+               sSQ3 .. sSQ6         the same when the storming side has a queen
+               sBlk                 the enemy pawn stands directly in front of the own shelter pawn
+               hMiss, hR3, hR4      own shelter pawn (nearest, not behind the king) missing / on rank 3 / >= 4
+                                    (on rank 2: none); hEdge: missing on the a or h file; hOpen: no pawn at all
+             see storm_features.
 
 --check NAME recomputes a compiled feature column in Python and compares it with the export (e.g. ewPassPawnLev
 with the compiled epPass* parameters): a check that the harness sees the positions as the engine does.
@@ -297,6 +305,51 @@ def comb_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, in
     return {k: me[k] - op[k] for k in COMB_NAMES}, 0
 
 
+STORM_NAMES = (["sS3", "sS4", "sS5", "sS6", "sSQ3", "sSQ4", "sSQ5", "sSQ6", "sBlk"]
+               + ["hMiss", "hR3", "hR4", "hEdge", "hOpen"])
+
+
+def storm_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """Pawn storm against the king of a side and its shelter; mover minus other (see the docstring)."""
+    def side(c):
+        f = dict.fromkeys(STORM_NAMES, 0)
+        ksq = board.king(c)
+        kf = min(6, max(1, chess.square_file(ksq)))
+
+        def rel(sq):
+            r = chess.square_rank(sq)
+            return r + 1 if c == chess.WHITE else 8 - r
+        krel = rel(ksq)
+        own = board.pieces(chess.PAWN, c)
+        opp = board.pieces(chess.PAWN, not c)
+        oq = bool(board.pieces(chess.QUEEN, not c))
+        for fl in (kf - 1, kf, kf + 1):
+            mine = [rel(s) for s in own if chess.square_file(s) == fl and rel(s) >= krel]
+            theirs = [rel(s) for s in opp if chess.square_file(s) == fl]
+            sh = min(mine) if mine else 0
+            st = min(theirs) if theirs else 0
+            if st:
+                cls = 3 if st <= 3 else min(st, 6)
+                f[f"sS{cls}"] += 1
+                if oq:
+                    f[f"sSQ{cls}"] += 1
+                if sh and st == sh + 1:
+                    f["sBlk"] += 1
+            if not sh:
+                f["hMiss"] += 1
+                if fl in (0, 7):
+                    f["hEdge"] += 1
+                if not st:
+                    f["hOpen"] += 1
+            elif sh == 3:
+                f["hR3"] += 1
+            elif sh >= 4:
+                f["hR4"] += 1
+        return f
+    me, op = side(board.turn), side(not board.turn)
+    return {k: me[k] - op[k] for k in STORM_NAMES}, 0
+
+
 KATT_NAMES = ([f"kaN{i}" for i in range(1, 5)] + [f"kaQN{i}" for i in range(1, 5)]
               + ["kaW", "kaZone", "kaZoneUndef", "kaFlight", "kaChk", "kaChkQ"])
 
@@ -428,7 +481,7 @@ def kstan_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, i
 
 SETS = {"pass": (PASS_NAMES, pass_features), "imb": (IMB_NAMES, imb_features), "katt": (KATT_NAMES, katt_features),
         "ptan": (TAN_NAMES, ptan_features), "kstan": (KS_NAMES, kstan_features),
-        "comb": (COMB_NAMES, comb_features)}
+        "comb": (COMB_NAMES, comb_features), "storm": (STORM_NAMES, storm_features)}
 
 
 def set_ep(spec: str) -> None:
