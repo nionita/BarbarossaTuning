@@ -7,6 +7,7 @@
 #   .\run_sharded.ps1 -Name rook75 -Params ewRookHOpen        # one weight; bare name = mid and end
 #   .\run_sharded.ps1 -Name rookopen75 -Params mid.ewRookHOpen -Source C:\Learn\Tune\cxig\recov-up\tuned.cfg
 #   .\run_sharded.ps1 -Name pst40 -Config C:\Learn\Tune\hvar\cand\pst40.cfg   # a complete config as it is
+#   .\run_sharded.ps1 -Name p7 -Config ...\p7.cfg -Base ...\off.cfg           # against a base config
 #   .\run_sharded.ps1 -Name gen1 -Config ...\compiled.cfg -DataDir C:\Learn\Tune\hvar\sp-data   # with data collection
 # -DataDir: every shard writes the leaf positions of its games with the result to <DataDir>\<Name>-s<i>-filt.csv
 # (and .meta, see SelfPlay --data); -Offset: first opening of shard 1 (other runs on other openings)
@@ -18,6 +19,7 @@ param(
     [string[]]$Params = @(),
     [switch]$All,           # all weights of the source config (every value in it)
     [string]$Config = "",   # complete candidate config, played as it is (instead of -Params / -All)
+    [string]$Base = "",     # base config (player 2); empty = the compiled weights of the exe
     [string]$DataDir = "",  # collect the leaf positions with the game results there (SelfPlay --data)
     [int]$Offset = 0,       # openings skipped before shard 1
     [double]$Scale = 1,
@@ -66,6 +68,7 @@ foreach ($i in 1..$Shards) {
         "-Root", $Root, "-Fens", $Fens, "-Exe", $Exe
     )
     if ($DataDir) { $argList += @("-DataFile", (Join-Path $DataDir "$Name-s$i-filt.csv")) }
+    if ($Base) { $argList += @("-Base", $Base) }
     if ($Config) {
         $argList += @("-Config", $Config)
     } else {
