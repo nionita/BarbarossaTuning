@@ -6,6 +6,9 @@
 #   eng2\       the same for the second Barbarossa version (-Config2 / -Barbarossa2), if given
 #   games.pgn   the games (results for the join)
 #   fastchess.log, command.txt (the full fastchess command), openings.txt (the opening range used)
+#   fastchess.out  everything fastchess and the engines print; the console shows only the rating table and
+#                  warnings (some engines, e.g. MagicTree, flood the console); -ShowAll shows all of it
+# Interim and final score of two versions from the PGN (also of several runs pooled): pgn_versions.ps1.
 # The openings are taken sequentially; <Root>\next-opening.txt remembers where the next run starts, so that
 # runs do not repeat openings. Afterwards:
 #   python uci_data.py --data <Root>\<Name>\eng --pgn <Root>\<Name>\games.pgn --engine Barbarossa
@@ -40,6 +43,7 @@ param(
     [string]$Tc = "10+0.1",
     [string]$TcBar = "",                            # time control of Barbarossa (time odds); default -Tc
     [string]$Tc2 = "",                              # time control of the second version; default -TcBar
+    [switch]$ShowAll,                               # console: all output, not only the rating table
     [switch]$SelfOnly,                              # only the two versions against each other, no opponents
     [int]$Hash = 0,                                 # option.Hash of the Barbarossa versions in MB; 0 = not sent
     [int]$Concurrency = 6,
@@ -139,4 +143,17 @@ if (-not $SelfOnly) { Copy-Item $EnginesFile (Join-Path $dir "engines.json") }  
 Write-Host "$Name : $($rounds * $perRound) games ($rounds rounds x ${perRound}: $seeds version(s) x $($Opponents.Count) opponents x 2 colours, and the versions against each other), tc $Tc (Barbarossa $TcBar, second version $Tc2),"
 Write-Host "  concurrency $Concurrency, openings from $Start, output $dir"
 
-& $FastChess @fcArgs
+$outFile = Join-Path $dir "fastchess.out"
+$keep = '^\s*Rank\s+Name|^\s{1,4}\d+\s+\S+\s{2,}|(?i)warn|error|illegal|disconnect|crash|stall'
+$drop = 'PV continues after threefold'               # fastchess warns at every such MagicTree PV
+$sw = New-Object System.IO.StreamWriter($outFile, $true)
+$sw.AutoFlush = $true
+try {
+    & $FastChess @fcArgs 2>&1 | ForEach-Object {
+        $line = "$_"
+        $sw.WriteLine($line)
+        if ($ShowAll -or ($line -match $keep -and $line -notmatch $drop)) { Write-Host $line }
+    }
+} finally {
+    $sw.Close()
+}
