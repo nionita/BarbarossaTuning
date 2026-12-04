@@ -14,6 +14,9 @@ games.pgn, fastchess.log and one data folder per Barbarossa version (eng, eng2: 
    versions) per version on all games, source <prefix>. Games between two Barbarossa versions of a gauntlet are
    not joined. --prefix gives one prefix per version, in the order of command.txt;
 6. writes summary.txt into the run folder (also printed): the numbers for the DATA.md and RUNS.md rows.
+--root joins the roots of the searches instead of their leaves (uci_data.py --root) on a stored run (no
+--copy-from): the split PGNs and the summary go to the output folder (pgn-<run>, summary-<run>.txt), the run
+folder stays as it is.
 
 Barbarossa versions are the engines started with -d (args of command.txt); their data folder is the basename of
 their dir=. Paths have no defaults for shares; the raw and the output folder default to the usual places.
@@ -86,9 +89,9 @@ def tag(g, name):
     return m.group(1) if m else None
 
 
-def run_join(data_dir, pgn, engine, out, name, shards):
+def run_join(data_dir, pgn, engine, out, name, shards, root=False):
     cmd = [sys.executable, "-I", os.path.join(HERE, "uci_data.py"), "--data", data_dir, "--pgn", pgn,
-           "--engine", engine, "--out", out, "--name", name, "--shards", str(shards)]
+           "--engine", engine, "--out", out, "--name", name, "--shards", str(shards)] + (["--root"] if root else [])
     r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode != 0:
         sys.exit(f"uci_data.py failed for {name}:\n{r.stdout}\n{r.stderr}")
@@ -113,7 +116,10 @@ def main():
     ap.add_argument("--shards", type=int, default=4)
     ap.add_argument("--stable", type=int, default=20, help="seconds the source size must stay the same")
     ap.add_argument("--no-join", action="store_true", help="only checks, time losses and scores")
+    ap.add_argument("--root", action="store_true", help="join the roots instead of the leaves (stored run only)")
     a = ap.parse_args()
+    if a.root and a.copy_from:
+        sys.exit("--root works on a stored run only (no --copy-from)")
 
     run_dir = os.path.join(a.raw, a.run)
     if a.copy_from:
@@ -190,7 +196,7 @@ def main():
         m = re.search(r"\((\d+)ms overrun\)", g)
         lost.append((gm.headers.get("Round", "?"), gm.headers["White"], gm.headers["Black"], loser, nlegal,
                      m.group(1) if m else "?"))
-    if lost:
+    if lost and not a.root:
         open(os.path.join(run_dir, "timeouts.pgn"), "w", encoding="utf-8", newline="\n").write(
             "".join(g for g in games if "on time" in g))
     lines.append(f"time losses: {len(lost)}" + (" (timeouts.pgn)" if lost else ""))
@@ -213,16 +219,17 @@ def main():
                 sys.exit(f"data folder not found: {data_dir}")
             if selfplay:
                 joins.append((bar["name"], run_join(data_dir, os.path.join(run_dir, "games.pgn"), bar["name"],
-                                                    a.out, pre, a.shards)))
+                                                    a.out, pre, a.shards, a.root)))
                 continue
-            pdir = os.path.join(run_dir, "pgn-opp" if len(bars) == 1 else f"pgn-{bar['name']}")
+            pdir = os.path.join(a.out if a.root else run_dir,
+                                (f"pgn-{a.run}-" if a.root else "") + ("pgn-opp" if len(bars) == 1 else f"pgn-{bar['name']}"))
             os.makedirs(pdir, exist_ok=True)
             for opp in others:
                 sel = [g for g in games if bar["name"] in (tag(g, "White"), tag(g, "Black"))
                        and opp in (tag(g, "White"), tag(g, "Black"))]
                 p = os.path.join(pdir, f"{opp}.pgn")
                 open(p, "w", encoding="utf-8", newline="\n").write("".join(sel))
-                joins.append((bar["name"], run_join(data_dir, p, bar["name"], a.out, pre + opp, a.shards)))
+                joins.append((bar["name"], run_join(data_dir, p, bar["name"], a.out, pre + opp, a.shards, a.root)))
         lines.append(f"join into {a.out} ({a.shards} shards each):")
         total = 0
         for me, j in joins:
@@ -232,7 +239,8 @@ def main():
         lines.append(f"  total: {total} positions")
 
     text = "\n".join(lines) + "\n"
-    open(os.path.join(run_dir, "summary.txt"), "w", encoding="utf-8", newline="\n").write(text)
+    sfile = os.path.join(a.out, f"summary-{a.run}.txt") if a.root else os.path.join(run_dir, "summary.txt")
+    open(sfile, "w", encoding="utf-8", newline="\n").write(text)
     print(text, end="")
 
 

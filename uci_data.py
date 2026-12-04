@@ -25,6 +25,9 @@ draw / win, both from the leaf's side to move) and <name>-s<i>-filt.csv.meta wit
 game,ply,mover_white,root_score,leaf_white,mover (game number per file from 1, ply of the move in the game
 from 1, root score of the last iteration from the mover's side, mate = +-20000). Games go round robin to
 --shards files, so whole shards can be held out for validation. Games without a result (*) are not written.
+--root writes the root of every such search instead of its leaf (the same searches, so the same rows before any
+filter): root fen, root score of the last iteration and the result from the mover's side (leaf_white of the
+.meta = mover_white); the roots are not quiet (finding 57 of TUNING-HISTORY).
 
 Example:
     python uci_data.py --data C:\\Learn\\Tune\\uci\\run1\\eng --pgn C:\\Learn\\Tune\\uci\\run1\\games.pgn
@@ -281,6 +284,7 @@ def main() -> int:
     ap.add_argument("--name", required=True, help="run name: files <name>-s<i>-filt.csv (+ .meta)")
     ap.add_argument("--shards", type=int, default=4, help="number of output files (games round robin)")
     ap.add_argument("--mover", default=None, help="mover column of the .meta (default: --engine)")
+    ap.add_argument("--root", action="store_true", help="write the root of every search instead of its leaf")
     args = ap.parse_args()
     stats: Counter = Counter()
     terminations: Counter = Counter()
@@ -343,9 +347,15 @@ def main() -> int:
         gcount[sh] += 1
         for ply in sorted(by_game[g]):
             s, mover_white = rows[(g, ply)]
-            leaf_white = s.leaf.split()[1] == "w"
-            res = games[g].result if leaf_white == mover_white else 2 - games[g].result
-            fds[sh].write(f"{s.leaf},{s.leaf_score},{res}\n")
+            if args.root:
+                leaf_white = mover_white
+                res = games[g].result
+                sc = max(-20000, min(20000, s.root_score)) if s.root_score is not None else 0
+                fds[sh].write(f"{s.root},{sc},{res}\n")
+            else:
+                leaf_white = s.leaf.split()[1] == "w"
+                res = games[g].result if leaf_white == mover_white else 2 - games[g].result
+                fds[sh].write(f"{s.leaf},{s.leaf_score},{res}\n")
             root = s.root_score if s.root_score is not None else 0
             fms[sh].write(f"{gcount[sh]},{ply},{int(mover_white)},{root},{int(leaf_white)},{mover}\n")
             ncount[sh] += 1
