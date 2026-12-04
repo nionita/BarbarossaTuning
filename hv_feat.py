@@ -77,6 +77,7 @@ Feature sets (--set):
                wmN, wmB, wmR, wmQ   on the whole files
                whN, whB, whR, whQ   only in the enemy king's half (relative ranks 1-4 of the defender)
              see wmob_features.
+  kshw       shelq and wmob together (the joint fit of the king's shelter and the wing mobility).
   threat     threatened pieces of both sides (S14; the eval's enPrise counts only the mover's): a piece is
              threatened when attacked and not defended, or attacked by a less valuable piece (values 1, 3, 3, 5, 9
              as enPrise; kings do not count as cheaper attackers). Not differences: mover (m) and other (o) apart,
@@ -498,6 +499,14 @@ def wmob_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, in
     return {k: me[k] - op[k] for k in WMOB_NAMES}, 0
 
 
+def kshw_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """shelq and wmob together."""
+    f, _ = shelq_features(board, phase, check)
+    g, _ = wmob_features(board, phase, check)
+    f.update(g)
+    return f, 0
+
+
 THREAT_NAMES = ["tM1", "tM2", "tM2n", "tO1", "tO2", "tO2n"]
 THREAT_VAL = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 100}
 
@@ -663,7 +672,8 @@ SETS = {"pass": (PASS_NAMES, pass_features), "imb": (IMB_NAMES, imb_features), "
         "ptan": (TAN_NAMES, ptan_features), "kstan": (KS_NAMES, kstan_features),
         "comb": (COMB_NAMES, comb_features), "storm": (STORM_NAMES, storm_features),
         "threat": (THREAT_NAMES, threat_features), "shelq": (SHELQ_NAMES, shelq_features),
-        "kcq": (KCQ_NAMES, kcq_features), "wmob": (WMOB_NAMES, wmob_features)}
+        "kcq": (KCQ_NAMES, kcq_features), "wmob": (WMOB_NAMES, wmob_features),
+        "kshw": (SHELQ_NAMES + WMOB_NAMES, kshw_features)}
 
 
 def set_ep(spec: str) -> None:

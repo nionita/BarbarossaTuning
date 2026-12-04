@@ -13,6 +13,10 @@ deviation tau in cp, lambda = sigma^2 / (N * (8 * tau)^2) with sigma^2 = baselin
 the selection part of the validation data, the test part is only used for the report.
 Validation: the files of --val are split, first half selection, second half test (one file: by rows).
 
+Groups (--groups 'NAME=REGEX;...', with --sources): selection and test loss of every model per group of sources
+(the sources whose name matches the regex), and the test loss per group relative to hce: a change that helps one
+kind of data (e.g. games against stronger engines) and not the others shows there, not in the total.
+
 Output in --out: report.txt (also printed), results.json, pst-<model>.csv, hce-tuned.cfg (TuneSGD
 config with the refitted HCE weights).
 """
@@ -139,6 +143,11 @@ class Problem:
         _, ro = self.sources(x)
         return u * np.exp(ro)[self.d.src]
 
+    def losses(self, x: np.ndarray) -> np.ndarray:
+        """Squared error of every record (unweighted)."""
+        r = self.target - expit(self.scales(x) * self.evals(x))
+        return r * r
+
     def loss(self, x: np.ndarray) -> float:
         r = self.target - expit(self.scales(x) * self.evals(x))
         if self.w is None:
@@ -263,6 +272,9 @@ def main() -> int:
     ap.add_argument("--free", default="",
                     help="regex: with free HCE weights only the weights whose name matches are free, the others stay "
                          "at their compiled values; 'NAME.mid' / 'NAME.end' are matched too (e.g. 't_.*[.]end')")
+    ap.add_argument("--groups", default="",
+                    help="with --sources: groups of sources for the loss report, 'NAME=REGEX;...' (e.g. "
+                         "'self=^so;strong=^um')")
     ap.add_argument("--weight", default="",
                     help="with --sources: loss weights of sources, 'REGEX=FACTOR;...' (e.g. '^u[gbcr]=5'), training "
                          "only (selection and test unweighted)")
@@ -325,6 +337,18 @@ def main() -> int:
         say("source weights (share of the training loss): "
             + ", ".join(f"{s} x{w:g} ({100 * sh:.1f}%)" for s, w, sh in zip(srcs, sweights, share)))
 
+    groups: list[tuple[str, np.ndarray]] = []
+    if args.groups:
+        for item in args.groups.split(";"):
+            gname, _, pat = item.partition("=")
+            hit = np.array([bool(re.search(pat, s)) for s in srcs])
+            if not hit.any():
+                raise SystemExit(f"--groups {item}: no source matches")
+            groups.append((gname, hit))
+        say("groups: " + "; ".join(f"{g} = {', '.join(s for s, h in zip(srcs, hit) if h)} "
+                                   f"(sel {int(hit[sel.src].sum()):,}, test {int(hit[test.src].sum()):,})"
+                                   for g, hit in groups))
+
     def problem(spec: Spec) -> Problem:
         p = Problem(spec, train, args.q, args.kq, source_k=args.source_k, sweights=sweights)
         if args.free and p.nh:
@@ -346,6 +370,13 @@ def main() -> int:
         if prob.ns > 1:
             r["sources"] = {s: {"c": r["c"] + float(co[j]), "k": r["k"] / math.exp(ro[j])}
                             for j, s in enumerate(prob.d.sources)}
+        if groups:
+            ls, lt = prob.on(sel).losses(x), prob.on(test).losses(x)
+            r["groups"] = {}
+            for g, hit in groups:
+                ms, mt = hit[sel.src], hit[test.src]
+                r["groups"][g] = {"sel": float(ls[ms].mean()) if ms.any() else float("nan"),
+                                  "test": float(lt[mt].mean()) if mt.any() else float("nan")}
         results[name] = r
         xs[name] = x
         say(f"{name:14s} train {r['train']:.6f}  sel {r['sel']:.6f}  test {r['test']:.6f}  "
@@ -354,6 +385,9 @@ def main() -> int:
         if prob.ns > 1:
             say("    per source: " + ", ".join(f"{s} c {v['c']:.1f} k {v['k']:.1f}"
                                                for s, v in r["sources"].items()))
+        if groups:
+            say("    per group (sel / test): " + ", ".join(f"{g} {v['sel']:.6f} / {v['test']:.6f}"
+                                                         for g, v in r["groups"].items()))
 
     sigma2 = None
     for m in models:
@@ -399,6 +433,14 @@ def main() -> int:
             closed = f"  gap closed {100 * (base - r['test']) / gap:5.1f}%" if gap and m != "hce" else ""
             over = 100 * (r["test"] - r["train"]) / r["train"]
             say(f"  {m:14s} {rel:+7.3f}%{closed}   (test - train {over:+.3f}%)")
+        if groups:
+            say()
+            say("Per group, relative to hce (negative = better): selection / test")
+            for m, r in results.items():
+                say(f"  {m:14s} " + "  ".join(
+                    f"{g} {100 * (v['sel'] / results['hce']['groups'][g]['sel'] - 1):+.3f}% / "
+                    f"{100 * (v['test'] / results['hce']['groups'][g]['test'] - 1):+.3f}%"
+                    for g, v in r["groups"].items()))
 
     # PST and refitted HCE weights
     counts = np.asarray(abs(train.pst).sum(axis=0)).ravel()
