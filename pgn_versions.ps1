@@ -39,7 +39,13 @@ function Summary($pts) {
 $games = New-Object System.Collections.Generic.List[object]
 foreach ($file in $Pgn) {
     $tags = @{}
-    foreach ($line in [System.IO.File]::ReadLines((Resolve-Path $file))) {
+    # fastchess keeps the PGN open for writing: open it shared, not with File.ReadLines
+    $fs = New-Object System.IO.FileStream((Resolve-Path $file).Path, [System.IO.FileMode]::Open,
+                                          [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+    $rd = New-Object System.IO.StreamReader($fs)
+    $text = $rd.ReadToEnd()
+    $rd.Close()
+    foreach ($line in ($text -split "\r?\n")) {
         if ($line -match '^\[(\w+) "(.*)"\]$') {
             $tags[$Matches[1]] = $Matches[2]
         } elseif ($tags.Count -gt 0 -and $line -match '^\s*$' -and $tags.ContainsKey("Result") -and $tags.ContainsKey("_moves")) {
