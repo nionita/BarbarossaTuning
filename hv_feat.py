@@ -48,6 +48,17 @@ Feature sets (--set):
                hMiss, hR3, hR4      own shelter pawn (nearest, not behind the king) missing / on rank 3 / >= 4
                                     (on rank 2: none); hEdge: missing on the a or h file; hOpen: no pawn at all
              see storm_features.
+  shelq      shelter of a king while the enemy has a queen (finding 58: the blind spots against Stockfish show
+             broken shelters only with the attacker's queen on the board; 51 tested shelter without that gate).
+             Per king, the three files around it (king file clipped to b..g), ranks relative to the king's own
+             back rank, own shelter pawn = nearest own pawn on the file not behind the king; counted only when the
+             other side has a queen; mover minus other:
+               qHalf    files without an own shelter pawn but with an enemy pawn
+               qOpen    files without any pawn
+               qKMiss   the king's own file without an own shelter pawn
+               qR3, qR4 shelter pawn on relative rank 3 / >= 4 (rank 2: none)
+               qUp      the king stands on relative rank >= 3
+             see shelq_features.
   threat     threatened pieces of both sides (S14; the eval's enPrise counts only the mover's): a piece is
              threatened when attacked and not defended, or attacked by a less valuable piece (values 1, 3, 3, 5, 9
              as enPrise; kings do not count as cheaper attackers). Not differences: mover (m) and other (o) apart,
@@ -358,6 +369,44 @@ def storm_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, i
     return {k: me[k] - op[k] for k in STORM_NAMES}, 0
 
 
+SHELQ_NAMES = ["qHalf", "qOpen", "qKMiss", "qR3", "qR4", "qUp"]
+
+
+def shelq_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """Shelter of each king while the enemy has a queen; mover minus other (see the docstring)."""
+    def side(c):
+        f = dict.fromkeys(SHELQ_NAMES, 0)
+        if not board.pieces(chess.QUEEN, not c):
+            return f
+        ksq = board.king(c)
+        kfile = chess.square_file(ksq)
+        kf = min(6, max(1, kfile))
+
+        def rel(sq):
+            r = chess.square_rank(sq)
+            return r + 1 if c == chess.WHITE else 8 - r
+        krel = rel(ksq)
+        own = board.pieces(chess.PAWN, c)
+        opp = board.pieces(chess.PAWN, not c)
+        if krel >= 3:
+            f["qUp"] = 1
+        for fl in (kf - 1, kf, kf + 1):
+            mine = [rel(s) for s in own if chess.square_file(s) == fl and rel(s) >= krel]
+            theirs = any(chess.square_file(s) == fl for s in opp)
+            sh = min(mine) if mine else 0
+            if not sh:
+                f["qHalf" if theirs else "qOpen"] += 1
+            elif sh == 3:
+                f["qR3"] += 1
+            elif sh >= 4:
+                f["qR4"] += 1
+        if not any(chess.square_file(s) == kfile and rel(s) >= krel for s in own):
+            f["qKMiss"] = 1
+        return f
+    me, op = side(board.turn), side(not board.turn)
+    return {k: me[k] - op[k] for k in SHELQ_NAMES}, 0
+
+
 THREAT_NAMES = ["tM1", "tM2", "tM2n", "tO1", "tO2", "tO2n"]
 THREAT_VAL = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 100}
 
@@ -522,7 +571,7 @@ def kstan_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, i
 SETS = {"pass": (PASS_NAMES, pass_features), "imb": (IMB_NAMES, imb_features), "katt": (KATT_NAMES, katt_features),
         "ptan": (TAN_NAMES, ptan_features), "kstan": (KS_NAMES, kstan_features),
         "comb": (COMB_NAMES, comb_features), "storm": (STORM_NAMES, storm_features),
-        "threat": (THREAT_NAMES, threat_features)}
+        "threat": (THREAT_NAMES, threat_features), "shelq": (SHELQ_NAMES, shelq_features)}
 
 
 def set_ep(spec: str) -> None:
