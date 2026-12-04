@@ -69,6 +69,14 @@ Feature sets (--set):
                kcS2    M * S^2 * P / 6  (quadratic; 6 = S of a full shelter on rank 2)
              With --drop ewKingPlaceCent the fit chooses c0 + c1 S + c2 S^2 per phase. --check ewKingPlaceCent
              recomputes the compiled column ((mover - other) >> 5).
+  wmob       mobility of the pieces in the enemy king's wing (user's idea: the room to bring an attack, before it
+             touches the king zone): wing = the three files around the enemy king (king file clipped to b..g); per
+             piece type, the squares of the wing a piece attacks that are not occupied by its own pieces and not
+             attacked by any enemy piece, pawn or king (safe squares), summed over the pieces of the type; the
+             attack of the side to move on the other king's wing minus the other's:
+               wmN, wmB, wmR, wmQ   on the whole files
+               whN, whB, whR, whQ   only in the enemy king's half (relative ranks 1-4 of the defender)
+             see wmob_features.
   threat     threatened pieces of both sides (S14; the eval's enPrise counts only the mover's): a piece is
              threatened when attacked and not defended, or attacked by a less valuable piece (values 1, 3, 3, 5, 9
              as enPrise; kings do not count as cheaper attackers). Not differences: mover (m) and other (o) apart,
@@ -456,6 +464,40 @@ def kcq_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int
     return f, (ms - os_) >> 5
 
 
+WMOB_NAMES = ["wmN", "wmB", "wmR", "wmQ", "whN", "whB", "whR", "whQ"]
+WMOB_TYPES = ((chess.KNIGHT, "N"), (chess.BISHOP, "B"), (chess.ROOK, "R"), (chess.QUEEN, "Q"))
+
+
+def wmob_side(board: chess.Board, att: bool) -> dict:
+    """Safe wing squares of the pieces of colour att around the king of the other colour."""
+    dfd = not att
+    k = board.king(dfd)
+    kf = min(6, max(1, chess.square_file(k)))
+    wing = chess.BB_FILES[kf - 1] | chess.BB_FILES[kf] | chess.BB_FILES[kf + 1]
+    half = (chess.BB_RANK_1 | chess.BB_RANK_2 | chess.BB_RANK_3 | chess.BB_RANK_4) if dfd == chess.WHITE else \
+        (chess.BB_RANK_5 | chess.BB_RANK_6 | chess.BB_RANK_7 | chess.BB_RANK_8)
+    cover = 0
+    for sq in chess.SquareSet(board.occupied_co[dfd]):
+        cover |= board.attacks_mask(sq)
+    target = wing & ~board.occupied_co[att] & ~cover
+    f = {}
+    for pt, ch in WMOB_TYPES:
+        nw = nh = 0
+        for sq in board.pieces(pt, att):
+            a = board.attacks_mask(sq) & target
+            nw += chess.popcount(a)
+            nh += chess.popcount(a & half)
+        f["wm" + ch] = nw
+        f["wh" + ch] = nh
+    return f
+
+
+def wmob_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """Mobility in the enemy king's wing, side to move minus other (see the docstring)."""
+    me, op = wmob_side(board, board.turn), wmob_side(board, not board.turn)
+    return {k: me[k] - op[k] for k in WMOB_NAMES}, 0
+
+
 THREAT_NAMES = ["tM1", "tM2", "tM2n", "tO1", "tO2", "tO2n"]
 THREAT_VAL = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 100}
 
@@ -621,7 +663,7 @@ SETS = {"pass": (PASS_NAMES, pass_features), "imb": (IMB_NAMES, imb_features), "
         "ptan": (TAN_NAMES, ptan_features), "kstan": (KS_NAMES, kstan_features),
         "comb": (COMB_NAMES, comb_features), "storm": (STORM_NAMES, storm_features),
         "threat": (THREAT_NAMES, threat_features), "shelq": (SHELQ_NAMES, shelq_features),
-        "kcq": (KCQ_NAMES, kcq_features)}
+        "kcq": (KCQ_NAMES, kcq_features), "wmob": (WMOB_NAMES, wmob_features)}
 
 
 def set_ep(spec: str) -> None:
