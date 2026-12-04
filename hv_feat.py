@@ -59,6 +59,16 @@ Feature sets (--set):
                qR3, qR4 shelter pawn on relative rank 3 / >= 4 (rank 2: none)
                qUp      the king stands on relative rank >= 3
              see shelq_features.
+  kcq        shape of the castle term (ewKingPlaceCent, kingMaterBonus in Eval/Core.hs; user's idea: a shelter
+             value quadratic in the pawns). Per king, only while the other side has a queen, per corner block
+             (files a-c, f-h): S = 2 * own pawns on relative rank 2 + own pawns on rank 3 of the block, P = the
+             king's nearness to the corner (proxyBonus of the distance to b1 / g1, a quarter of it to a1 / h1),
+             M = the material factor of the other side (matKCArr); mover minus other, divided by 32:
+               kcP     M * P            (a constant per corner: "the king near a corner", pawns or not)
+               kcS     M * S * P        (the compiled column before its shift: linear in the pawns)
+               kcS2    M * S^2 * P / 6  (quadratic; 6 = S of a full shelter on rank 2)
+             With --drop ewKingPlaceCent the fit chooses c0 + c1 S + c2 S^2 per phase. --check ewKingPlaceCent
+             recomputes the compiled column ((mover - other) >> 5).
   threat     threatened pieces of both sides (S14; the eval's enPrise counts only the mover's): a piece is
              threatened when attacked and not defended, or attacked by a less valuable piece (values 1, 3, 3, 5, 9
              as enPrise; kings do not count as cheaper attackers). Not differences: mover (m) and other (o) apart,
@@ -407,6 +417,45 @@ def shelq_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, i
     return {k: me[k] - op[k] for k in SHELQ_NAMES}, 0
 
 
+KCQ_NAMES = ["kcP", "kcS", "kcS2"]
+KC_PROX = [55, 20, 8, 4, 3, 2, 1, 0]
+KC_MAT = [0, 0, 0, 1, 1, 2, 3, 4, 5, 7, 9, 10, 11, 12]
+
+
+def kcq_side(board: chess.Board, c: bool) -> tuple[int, int, int]:
+    """(M * P, M * S * P, M * S^2 * P) of the king of colour c, summed over both corners (see the docstring)."""
+    o = not c
+    nq = len(board.pieces(chess.QUEEN, o))
+    if nq == 0:
+        return 0, 0, 0
+    mat = (len(board.pieces(chess.KNIGHT, o)) + len(board.pieces(chess.BISHOP, o))
+           + 4 * len(board.pieces(chess.ROOK, o)) + 13 * nq) >> 1
+    m = KC_MAT[min(mat, len(KC_MAT) - 1)]
+    k = board.king(c)
+    own = board.pieces(chess.PAWN, c)
+    r2, r3 = (1, 2) if c == chess.WHITE else (6, 5)
+    back = 0 if c == chess.WHITE else 7
+
+    def dist(f):
+        return chess.square_distance(k, chess.square(f, back))
+    tp = ts = ts2 = 0
+    for files, edge, near in (((0, 1, 2), 0, 1), ((5, 6, 7), 7, 6)):
+        sv = sum(2 * (chess.square(f, r2) in own) + (chess.square(f, r3) in own) for f in files)
+        pv = (KC_PROX[min(dist(edge), 7)] >> 2) + KC_PROX[min(dist(near), 7)]
+        tp += pv
+        ts += sv * pv
+        ts2 += sv * sv * pv
+    return m * tp, m * ts, m * ts2
+
+
+def kcq_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """Castle term in shapes (see the docstring); check value: the compiled ewKingPlaceCent column."""
+    mp, ms, ms2 = kcq_side(board, board.turn)
+    op, os_, os2 = kcq_side(board, not board.turn)
+    f = {"kcP": (mp - op) / 32, "kcS": (ms - os_) / 32, "kcS2": (ms2 - os2) / 192}
+    return f, (ms - os_) >> 5
+
+
 THREAT_NAMES = ["tM1", "tM2", "tM2n", "tO1", "tO2", "tO2n"]
 THREAT_VAL = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 100}
 
@@ -571,7 +620,8 @@ def kstan_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, i
 SETS = {"pass": (PASS_NAMES, pass_features), "imb": (IMB_NAMES, imb_features), "katt": (KATT_NAMES, katt_features),
         "ptan": (TAN_NAMES, ptan_features), "kstan": (KS_NAMES, kstan_features),
         "comb": (COMB_NAMES, comb_features), "storm": (STORM_NAMES, storm_features),
-        "threat": (THREAT_NAMES, threat_features), "shelq": (SHELQ_NAMES, shelq_features)}
+        "threat": (THREAT_NAMES, threat_features), "shelq": (SHELQ_NAMES, shelq_features),
+        "kcq": (KCQ_NAMES, kcq_features)}
 
 
 def set_ep(spec: str) -> None:
