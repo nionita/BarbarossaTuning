@@ -89,12 +89,14 @@ class Out:
         self.fm.close()
 
 
-def t1_roots(dirs: list[str], every: int, max_score: int, o: Out) -> int:
+def t1_roots(dirs: list[str], every: int, max_score: int, o: Out, match: str | None = None) -> int:
     cands = 0
     for d in dirs:
         run = os.path.basename(os.path.dirname(os.path.normpath(d)))
         for fn in sorted(glob.glob(os.path.join(d, "**", "barbarossa-*.data"), recursive=True)):
             base = os.path.basename(fn)[:-5]
+            if match and not re.search(match, os.path.basename(fn)):
+                continue
             g = 0
             with open(fn) as fh:
                 for line in fh:
@@ -176,6 +178,8 @@ def t3_roots(paths: list[str], engine_name: str, every: int, max_score: int, o: 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", nargs="*", default=[], help="directories with barbarossa-*.data (T1)")
+    ap.add_argument("--data-match", default=None,
+                    help="regex: only data files whose name matches (e.g. 'barbarossa-1[.]0[.]0-': not the 0.8.0 side)")
     ap.add_argument("--pgn", nargs="*", default=[], help="PGN files or directories of *.pgn (T3)")
     ap.add_argument("--engine-name", default="r100b", help="Barbarossa's name in the PGN headers")
     ap.add_argument("--every", type=int, default=8)
@@ -193,7 +197,7 @@ def main() -> int:
             return 2
         o = Out(a.out, a.name, tag)
         if tag == "t1":
-            c = t1_roots(srcs, a.every, a.max_score, o)
+            c = t1_roots(srcs, a.every, a.max_score, o, a.data_match)
         else:
             c = t3_roots(srcs, a.engine_name, a.every, a.max_score, o)
         o.close()

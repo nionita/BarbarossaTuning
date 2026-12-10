@@ -77,8 +77,11 @@ class Texel:
 
     def row_loss(self, name: str) -> np.ndarray:
         """Per row squared error, offset and scale per source fitted on the other half."""
-        e = np.load(os.path.join(self.work, "texel-evals", f"{name}.npy")).astype(np.float64)
-        e = np.clip(e, -3000, 3000)
+        return self.row_loss_e(np.load(os.path.join(self.work, "texel-evals", f"{name}.npy")))
+
+    def row_loss_e(self, e: np.ndarray) -> np.ndarray:
+        """As row_loss, for the evals e of the rows."""
+        e = np.clip(e.astype(np.float64), -3000, 3000)
         out = np.empty(len(e))
         for s in range(self.src.max() + 1):
             for h in (0, 1):

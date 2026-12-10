@@ -238,6 +238,59 @@ def export_set(set_dir: str, out_dir: str, cands: list[list[str]], workers: int,
     return 0
 
 
+FIXED = ["fen", "score", "result", "eval", "phase", "scale", "m50", "dmid", "dend", "const",
+         "eflat", "eend", "special", "spscore", "sknow"]
+
+
+def export_features(set_dir: str, out_dir: str, exe: str, cfg: str, workers: int) -> int:
+    """TuneSGD -X of the *-filt.csv files in set_dir/c1, c2, ... with one build (and config), keeping what a fit of the
+    HCE weights needs: out_dir/features.npz with the value the engine uses (v0: spscore where a special eval applies,
+    else eval), dmid, dend (0 where a special eval applies: its value does not depend on the weights), the feature
+    columns (float32) and their names, rows in the order of export_set; weights.csv of the export next to it."""
+    subs = sorted((d for d in os.listdir(set_dir) if re.fullmatch(r"c\d+", d)), key=lambda d: int(d[1:]))
+    files = {d: sorted(f for f in os.listdir(os.path.join(set_dir, d)) if f.endswith("-filt.csv")) for d in subs}
+    os.makedirs(out_dir, exist_ok=True)
+    tmp = os.path.join(out_dir, "exp")
+    shutil.rmtree(tmp, ignore_errors=True)
+    t0 = time.time()
+    running: list[subprocess.Popen] = []
+    for d in subs:
+        cmd = [exe, "-X", "-i", os.path.join(set_dir, d), "-o", os.path.join(tmp, d)] + (["-c", cfg] if cfg else [])
+        while len([p for p in running if p.poll() is None]) >= workers:
+            time.sleep(0.2)
+        running.append(subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE))
+    for p in running:
+        _, err = p.communicate()
+        if p.returncode:
+            print(f"TuneSGD failed: {err.decode(errors='replace')[-800:]}", file=sys.stderr)
+            return 1
+    v0, dmid, dend, feats = [], [], [], []
+    names = None
+    for d in subs:
+        for f in files[d]:
+            x = pd.read_csv(os.path.join(tmp, d, f[:-4] + "-exp.csv"), engine="pyarrow")
+            nm = [c for c in x.columns if c not in FIXED]
+            if names is None:
+                names = nm
+            elif nm != names:
+                print(f"{d}/{f}: feature columns differ", file=sys.stderr)
+                return 1
+            sp = (x["special"].to_numpy() == 1) if "special" in x else np.zeros(len(x), bool)
+            e = x["eval"].to_numpy(np.float64)
+            if sp.any():
+                e[sp] = x["spscore"].to_numpy(np.float64)[sp]
+            v0.append(e)
+            dmid.append(np.where(sp, 0.0, x["dmid"].to_numpy(np.float64)))
+            dend.append(np.where(sp, 0.0, x["dend"].to_numpy(np.float64)))
+            feats.append(x[names].to_numpy(np.float32))
+    shutil.copy(os.path.join(tmp, subs[0], "weights.csv"), os.path.join(out_dir, "weights.csv"))
+    np.savez(os.path.join(out_dir, "features.npz"), v0=np.concatenate(v0), dmid=np.concatenate(dmid),
+             dend=np.concatenate(dend), feats=np.concatenate(feats), names=np.array(names))
+    shutil.rmtree(tmp, ignore_errors=True)
+    print(f"{sum(len(a) for a in v0)} rows, {len(names)} features, {time.time() - t0:.0f} s")
+    return 0
+
+
 def read_cands(fn: str) -> list[list[str]]:
     with open(fn) as fh:
         return [r + [""] * (3 - len(r)) for r in csv.reader(fh) if r and not r[0].startswith("#")]
@@ -261,7 +314,15 @@ def main() -> int:
     e.add_argument("--cands", required=True, help="csv lines name,exe,config (config empty = compiled)")
     e.add_argument("--workers", type=int, default=4)
     e.add_argument("--force", action="store_true")
+    f = sub.add_parser("features", help="export with one build, keep the feature columns (for mcy_fit.py)")
+    f.add_argument("--set", required=True, help="folder with c1, c2, ... (e.g. <work>/leaves or <work>/texel)")
+    f.add_argument("--out", required=True)
+    f.add_argument("--exe", required=True)
+    f.add_argument("--config", default="")
+    f.add_argument("--workers", type=int, default=4)
     a = ap.parse_args()
+    if a.cmd == "features":
+        return export_features(a.set, a.out, a.exe, a.config, a.workers)
     return prep(a) if a.cmd == "prep" else export(a)
 
 
