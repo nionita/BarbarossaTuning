@@ -50,10 +50,10 @@ for lam in lams:
             d = w[a] - w[b]
             part = (w[a] - w0[a]) - (w[b] - w0[b])
             c = np.corrcoef((w[a] - w0[a]).ravel(), (w[b] - w0[b]).ravel())[0, 1]
+            top = zip(*np.unravel_index(np.argsort(-np.abs(d).ravel())[:3], d.shape))
             print(f"  {a} vs {b}: diff {rms(d):.2f} (move-choice part {rms(part):.2f}; correlation of the move-choice"
-                  f" parts {c:.3f}); largest: " + ", ".join(
-                      f"{names[i]}.{('mid', 'end')[j]} {d[i, j]:+.0f}" for i, j in zip(*np.unravel_index(np.argsort(-np.abs(d).ravel())[:3],
-                                                                               d.shape))))
+                  f" parts {c:.3f}); largest: "
+                  + ", ".join(f"{names[i]}.{('mid', 'end')[j]} {d[i, j]:+.0f}" for i, j in top))
     if "all" in w:
         for a in ("q0", "h01"):
             if a in w:
