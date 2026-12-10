@@ -1,0 +1,37 @@
+name,base,cand,elo,err,regime,note
+identity,sctab-off,rel100,0,0,id,table off = rel100 eval (two builds)
+pst40,hvar,hv-pst40,-2.2,4.5,1k-nopr,TUNING-HISTORY 25; 1000 nodes; search of nopr; 20k games
+pst40-pos,hvar,hv-pst40pos,-11.7,4.5,1k-nopr,25
+self-pst,hvar,hv-selfpst,-6.4,4.5,1k-nopr,26
+self-both,hvar,hv-selfboth,-46.2,4.6,1k-nopr,26
+sp-tuned,hvar,hv-sptuned,6.7,4.5,1k-nopr,28
+sp-pst,hvar,hv-sppst,1.7,4.5,1k-nopr,28
+sp-both,hvar,hv-spboth,27.9,4.5,1k-nopr,28
+pstf-1k,pstf-old,pstf-new,47.8,4.5,1k,30; play search
+clin-1k,scale-old,scale-clin,-1.1,6.4,1k,37; 10k games (error not recorded: 20k games +-4.5)
+cpow-1k,scale-old,scale-cpow,-3.9,6.4,1k,37
+det2-1k,kspar,det2,-5.1,6.2,1k,48
+det4-1k,kspar,det4,-5.9,6.3,1k,48
+spboth-10k,hvar,hv-spboth,86.2,10.0,10k-nopr,29; search of nopr; 4k games
+pstf-10k,pstf-old,pstf-new,74.9,9.6,10k,30
+clin-10k,scale-old,scale-clin,10.6,6.3,10k,37
+cpow-10k,scale-old,scale-cpow,-4.0,6.3,10k,37
+k20-10k,scale-old,scale-k20,4.2,6.3,10k,37
+k40-10k,scale-old,scale-k40,0.0,6.3,10k,37
+r4-10k,scale-old,scale-r4,10.6,6.4,10k,37
+w5-10k,scale-clin,scale-w5,22.7,6.5,10k,38
+w15-10k,scale-clin,scale-w15,9.9,6.5,10k,38
+esimp-10k,w5,esimp,6.6,6.4,10k,39
+det2-10k,kspar,det2,-2.6,5.7,10k,48
+det4-10k,kspar,det4,-7.4,5.7,10k,48
+sctab-10k,sctab-off,sctab-on,-15.6,6.4,10k,56
+sctab-p7,sctab-off,sctab-p7,-7.9,6.3,10k,56
+sctab-p8,sctab-off,sctab-p8,-6.2,6.3,10k,56
+sctab-p16,sctab-off,sctab-p16,-6.9,6.3,10k,56
+sctab-p32,sctab-off,sctab-p32,-4.3,6.3,10k,56
+pstf-tc,pstf-old,pstf-new,90.0,12.5,timed,31; 10+0.1 self-play
+clin-tc,scale-old,scale-clin,3.7,5.7,timed,37
+w5-tc,scale-clin,scale-w5,27.3,6.0,timed,38 (w5 compiled = scale with scale-w5.cfg)
+bs5-tc,rel100,bs5,-12.5,12.8,timed,67; gauntlet paired
+w5-r4,scale-r4,scale-w5,22.7,9.0,derived,38: w5 - clin +22.7 at 10k; r4 - clin about 0 (not played directly)
+evcomb-10k,evc-off,evc-cand,-6.0,5.0,10k,70 (known before the MCY reading)
