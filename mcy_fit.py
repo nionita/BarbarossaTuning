@@ -48,9 +48,9 @@ OPT_SCALE = 100.0
 class Moves:
     """The moves of a set of roots, their leaves as linear functions of the weight changes."""
 
-    def __init__(self, work: str, names: list[str], games: str = ""):
+    def __init__(self, work: str, names: list[str], games: str = "", index: str = "index.npz"):
         """games "K:i,j,..": only the roots of the games with crc32(game) % K in {i, j, ..} (whole games)."""
-        ix = np.load(os.path.join(work, "index.npz"))
+        ix = np.load(os.path.join(work, index))
         F = np.load(os.path.join(work, "feat", "features.npz"))
         if [str(x) for x in F["names"]] != names:
             raise ValueError(f"{work}: feature columns differ from the benchmark")
@@ -139,6 +139,9 @@ def main() -> int:
     ap.add_argument("--max-score", type=float, default=2000)
     ap.add_argument("--mcy-train", required=True)
     ap.add_argument("--mcy-val", required=True)
+    ap.add_argument("--mcy-index", default="index.npz", help="index file of --mcy-train (index-sf.npz: Stockfish's"
+                    " moves as the teacher, mcy_sf_teacher.py)")
+    ap.add_argument("--mcy-val-index", default="index.npz", help="index file of --mcy-val (with kind sf: also judged)")
     ap.add_argument("--mcy-games", default="", help="K:i,j: train on the roots of the games with crc32 %% K in {i,j}")
     ap.add_argument("--lams", default="0,0.1,0.3,1,3,10")
     ap.add_argument("--maxiter", type=int, default=1000)
@@ -160,8 +163,8 @@ def main() -> int:
     test = hd.load(vfiles[h:], a.max_score, source_re=sre, sources=train.sources)
     names = train.names
     w0 = hd.read_weights(os.path.dirname(train.files[0]))
-    mt = Moves(a.mcy_train, names, a.mcy_games)
-    mv = Moves(a.mcy_val, names)
+    mt = Moves(a.mcy_train, names, a.mcy_games, a.mcy_index)
+    mv = Moves(a.mcy_val, names, index=a.mcy_val_index)
     tx = mcy_texel.Texel(a.mcy_val)
     TF = dict(np.load(os.path.join(a.mcy_val, "texel-feat", "features.npz")))
     say(f"benchmark train {train.n:,}, selection {sel.n:,}, test {test.n:,}; move choice: train {mt.n:,} roots"

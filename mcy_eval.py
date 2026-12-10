@@ -33,8 +33,8 @@ MATE = 20000.0
 
 
 class Roots:
-    def __init__(self, work: str):
-        ix = np.load(os.path.join(work, "index.npz"))
+    def __init__(self, work: str, index: str = "index.npz"):
+        ix = np.load(os.path.join(work, index))
         self.ix = ix
         self.r_kind = ix["r_kind"]
         self.r_game = ix["r_game"]
@@ -108,8 +108,9 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--texel", action="store_true", help="also the Texel loss of mcy_texel.py on the same games")
     ap.add_argument("--out")
+    ap.add_argument("--index", default="index.npz", help="index file in --work (e.g. with kind sf, mcy_sf_teacher.py)")
     a = ap.parse_args()
-    R = Roots(a.work)
+    R = Roots(a.work, a.index)
     rng = np.random.default_rng(a.seed)
     pairs = []
     if a.pairs:
@@ -119,7 +120,7 @@ def main() -> int:
     lines: list[str] = []
     out = lines.append
     kinds = sorted(set(R.r_kind))
-    strata = {"all": np.ones(R.n, bool)}
+    strata = {"all": R.r_kind != "sf"}          # t1 and t3 (as in finding 72); Stockfish's roots repeat them
     for k in kinds:
         strata[k] = R.r_kind == k
     for k in kinds:
