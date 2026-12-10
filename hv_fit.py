@@ -8,7 +8,9 @@ with free HCE weights k stays at the baseline value, as eval scale and k are deg
     hce-tuned    HCE with its 92 weights refitted (exact: eval is linear in the weights)
     hce-tuned+pst    both together
 Loss as TuneSGD -L 5: mean (t - sigmoid(e / k))^2 with t = (1 - q) * result / 2 + q * sigmoid(score / kq),
-records with |score| > --max-score dropped. The ridge prior of the PST weights is given as a standard
+records with |score| > --max-score dropped. q can be given per source (--q-src, e.g. a blend for off-policy files
+with search labels, 0 for the on-policy benchmark in the same fit), and the validation target can have its own
+q (--val-q, e.g. 0: judged on the game results alone). The ridge prior of the PST weights is given as a standard
 deviation tau in cp, lambda = sigma^2 / (N * (8 * tau)^2) with sigma^2 = baseline loss; tau is chosen on
 the selection part of the validation data, the test part is only used for the report.
 Validation: the files of --val are split, first half selection, second half test (one file: by rows).
@@ -67,7 +69,7 @@ class Problem:
     """Loss and gradient of one model on one data set."""
 
     def __init__(self, spec: Spec, d: hd.Data, q: float, kq: float, hscale: np.ndarray | None = None,
-                 source_k: bool = False, sweights: np.ndarray | None = None):
+                 source_k: bool = False, sweights: np.ndarray | None = None, qsrc: np.ndarray | None = None):
         self.spec = spec
         # weight of every source in the loss (training only; None = all 1): the loss is the weighted mean
         self.sweights = sweights
@@ -77,8 +79,13 @@ class Problem:
         self.q = q
         self.kq = kq
         self.base = d.eval if spec.base == "eval" else d.score
+        # q of every source (--q-src; None = q for all)
+        self.qsrc = qsrc
         self.target = d.result / 2.0
-        if q > 0:
+        if qsrc is not None:
+            qr = qsrc[d.src]
+            self.target = (1 - qr) * self.target + qr * expit(d.score / kq)
+        elif q > 0:
             self.target = (1 - q) * self.target + q * expit(d.score / kq)
         self.nh = len(d.names) if spec.hce else 0
         # free HCE weights (nh x 2, mid / end); the others stay at their compiled values (--free)
@@ -98,11 +105,15 @@ class Problem:
             rms = np.sqrt(np.column_stack([f2.T @ (d.dmid * d.dmid), f2.T @ (d.dend * d.dend)]) / d.n)
             self.hscale = np.where(rms > 1e-9, 8.0 / np.maximum(rms, 1e-9), W_SCALE)
 
-    def on(self, d: hd.Data) -> "Problem":
-        """The same model (and parameter units) on other data (with the same sources), unweighted."""
+    def on(self, d: hd.Data, q: float | None = None) -> "Problem":
+        """The same model (and parameter units) on other data (with the same sources), unweighted; with q given
+        the target uses this q for all records (--val-q), otherwise the q (or the q per source) of this one."""
         if d.sources != self.d.sources:
             raise ValueError(f"sources {d.sources} differ from {self.d.sources}")
-        p = Problem(self.spec, d, self.q, self.kq, self.hscale, self.source_k)
+        if q is None:
+            p = Problem(self.spec, d, self.q, self.kq, self.hscale, self.source_k, qsrc=self.qsrc)
+        else:
+            p = Problem(self.spec, d, q, self.kq, self.hscale, self.source_k)
         p.hfree = self.hfree
         return p
 
@@ -258,6 +269,13 @@ def main() -> int:
                     help="PST prior standard deviations in cp to try (0 = no ridge)")
     ap.add_argument("-q", type=float, default=0.0, help="weight of the score in the target (default 0)")
     ap.add_argument("--kq", type=float, default=200.0, help="sigmoid scale of the score in the target (q > 0)")
+    ap.add_argument("--q-src", action="append", default=[], metavar="REGEX=Q",
+                    help="with --sources: q of the sources whose name matches REGEX (repeatable, the first matching "
+                         "rule counts; other sources keep -q), e.g. --q-src '^c300=0.5' with -q 0: the off-policy "
+                         "files with the blend, the benchmark sources with the result alone")
+    ap.add_argument("--val-q", type=float, default=None,
+                    help="q of the validation target (selection, used for tau, and test) for all sources; default: "
+                         "as the training (-q and --q-src); --val-q 0 judges on game results alone")
     ap.add_argument("--max-score", type=float, default=2000, help="drop records with |score| above (0 = keep all)")
     ap.add_argument("--max-train", type=int, default=0, help="use only so many training records (0 = all)")
     ap.add_argument("--maxiter", type=int, default=3000, help="L-BFGS iterations per fit")
@@ -338,6 +356,23 @@ def main() -> int:
         say(f"sources ({'offset and k' if args.source_k else 'offset'} each): "
             + ", ".join(f"{s} {c:,}" for s, c in zip(srcs, cnt)))
 
+    qsrc = None
+    if args.q_src:
+        if not args.sources:
+            raise SystemExit("--q-src needs --sources")
+        qsrc = np.full(len(srcs), args.q)
+        hit_any = np.zeros(len(srcs), dtype=bool)
+        for item in args.q_src:
+            pat, _, qv = item.rpartition("=")
+            hit = np.array([bool(re.search(pat, s)) for s in srcs]) & ~hit_any
+            if not any(re.search(pat, s) for s in srcs):
+                raise SystemExit(f"--q-src {item}: no source matches")
+            qsrc[hit] = float(qv)
+            hit_any |= hit
+        say("q per source: " + ", ".join(f"{s} {q:g}" for s, q in zip(srcs, qsrc)))
+    if args.val_q is not None:
+        say(f"validation target: q = {args.val_q} for all sources")
+
     sweights = None
     if args.weight:
         sweights = np.ones(len(srcs))
@@ -365,7 +400,7 @@ def main() -> int:
                                    for g, hit in groups))
 
     def problem(spec: Spec) -> Problem:
-        p = Problem(spec, train, args.q, args.kq, source_k=args.source_k, sweights=sweights)
+        p = Problem(spec, train, args.q, args.kq, source_k=args.source_k, sweights=sweights, qsrc=qsrc)
         if args.free and p.nh:
             p.hfree = np.array([[bool(re.fullmatch(args.free, n) or re.fullmatch(args.free, f"{n}.{ph}"))
                                  for ph in ("mid", "end")] for n in train.names])
@@ -377,8 +412,8 @@ def main() -> int:
     def evaluate(name: str, prob: Problem, x: np.ndarray, extra: dict) -> None:
         _, u, _, _ = prob.split(x)
         r = {"train": prob.loss(x),
-             "sel": prob.on(sel).loss(x),
-             "test": prob.on(test).loss(x),
+             "sel": prob.on(sel, args.val_q).loss(x),
+             "test": prob.on(test, args.val_q).loss(x),
              "k": 1 / u, "c": C_SCALE * x[0]}
         r.update(extra)
         co, ro = prob.sources(x)
@@ -386,7 +421,7 @@ def main() -> int:
             r["sources"] = {s: {"c": r["c"] + float(co[j]), "k": r["k"] / math.exp(ro[j])}
                             for j, s in enumerate(prob.d.sources)}
         if groups:
-            ls, lt = prob.on(sel).losses(x), prob.on(test).losses(x)
+            ls, lt = prob.on(sel, args.val_q).losses(x), prob.on(test, args.val_q).losses(x)
             r["groups"] = {}
             for g, hit in groups:
                 ms, mt = hit[sel.src], hit[test.src]
@@ -395,7 +430,8 @@ def main() -> int:
         results[name] = r
         xs[name] = x
         if args.row_losses:
-            np.save(os.path.join(args.out, f"test-losses-{name}.npy"), prob.on(test).losses(x).astype(np.float32))
+            np.save(os.path.join(args.out, f"test-losses-{name}.npy"),
+                    prob.on(test, args.val_q).losses(x).astype(np.float32))
         say(f"{name:14s} train {r['train']:.6f}  sel {r['sel']:.6f}  test {r['test']:.6f}  "
             f"k {r['k']:6.1f}  c {r['c']:6.1f}  " + "  ".join(f"{k} {v}" for k, v in extra.items())
             + f"  ({time.time() - t0:.0f}s)")
@@ -431,7 +467,7 @@ def main() -> int:
         for tau in sorted(taus, key=lambda t: t if t > 0 else math.inf):
             prob.lam = sigma2 / (train.n * (8 * tau) ** 2) if tau > 0 else 0.0
             x, nit = fit(prob, x, args.maxiter)
-            lsel = prob.on(sel).loss(x)
+            lsel = prob.on(sel, args.val_q).loss(x)
             say(f"  {m} tau {tau:5.1f} cp: train {prob.loss(x):.6f}  sel {lsel:.6f}  ({nit} it, "
                 f"{time.time() - t0:.0f}s)")
             if best is None or lsel < best[0]:
