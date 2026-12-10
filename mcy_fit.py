@@ -31,6 +31,7 @@ import math
 import os
 import sys
 import time
+import zlib
 
 import env_dlls  # noqa: F401  (before numpy)
 import numpy as np
@@ -47,28 +48,35 @@ OPT_SCALE = 100.0
 class Moves:
     """The moves of a set of roots, their leaves as linear functions of the weight changes."""
 
-    def __init__(self, work: str, names: list[str]):
+    def __init__(self, work: str, names: list[str], games: str = ""):
+        """games "K:i,j,..": only the roots of the games with crc32(game) % K in {i, j, ..} (whole games)."""
         ix = np.load(os.path.join(work, "index.npz"))
         F = np.load(os.path.join(work, "feat", "features.npz"))
         if [str(x) for x in F["names"]] != names:
             raise ValueError(f"{work}: feature columns differ from the benchmark")
-        self.r_kind = ix["r_kind"]
-        self.r_game = ix["r_game"]
-        self.m_root = ix["m_root"]
+        r_keep = np.ones(len(ix["r_kind"]), bool)
+        if games:
+            k, parts = games.split(":")
+            parts_set = {int(p) for p in parts.split(",")}
+            r_keep = np.array([zlib.crc32(str(g).encode()) % int(k) in parts_set for g in ix["r_game"]])
+        m_keep = r_keep[ix["m_root"]]
+        self.r_kind = ix["r_kind"][r_keep]
+        self.r_game = ix["r_game"][r_keep]
+        self.m_root = (np.cumsum(r_keep) - 1)[ix["m_root"][m_keep]]
         self.n = len(self.r_kind)
         off = np.concatenate([[0], np.cumsum(ix["rows_per"])[:-1]])
-        ch = ix["m_chunk"]
+        ch = ix["m_chunk"][m_keep]
         has = ch >= 0
-        rows = (off[np.maximum(ch, 0)] + ix["m_row"])[has]
-        sign = ix["m_sign"].astype(np.float64)[has]
+        rows = (off[np.maximum(ch, 0)] + ix["m_row"][m_keep])[has]
+        sign = ix["m_sign"][m_keep].astype(np.float64)[has]
         self.li = np.flatnonzero(has)
-        self.fixed = np.clip(ix["m_fixed"].astype(np.float64), -MATE, MATE)
+        self.fixed = np.clip(ix["m_fixed"][m_keep].astype(np.float64), -MATE, MATE)
         self.v0 = F["v0"][rows] * sign
         self.am = F["dmid"][rows] * sign
         self.ae = F["dend"][rows] * sign
         self.feats = F["feats"][rows]
         self.starts = np.flatnonzero(np.r_[True, self.m_root[1:] != self.m_root[:-1]])
-        self.tpos = np.flatnonzero(ix["m_teach"])
+        self.tpos = np.flatnonzero(ix["m_teach"][m_keep])
         assert len(self.starts) == self.n and len(self.tpos) == self.n
 
     def values(self, dw: np.ndarray | None) -> np.ndarray:
@@ -131,6 +139,7 @@ def main() -> int:
     ap.add_argument("--max-score", type=float, default=2000)
     ap.add_argument("--mcy-train", required=True)
     ap.add_argument("--mcy-val", required=True)
+    ap.add_argument("--mcy-games", default="", help="K:i,j: train on the roots of the games with crc32 %% K in {i,j}")
     ap.add_argument("--lams", default="0,0.1,0.3,1,3,10")
     ap.add_argument("--maxiter", type=int, default=1000)
     ap.add_argument("--out", required=True)
@@ -151,7 +160,7 @@ def main() -> int:
     test = hd.load(vfiles[h:], a.max_score, source_re=sre, sources=train.sources)
     names = train.names
     w0 = hd.read_weights(os.path.dirname(train.files[0]))
-    mt = Moves(a.mcy_train, names)
+    mt = Moves(a.mcy_train, names, a.mcy_games)
     mv = Moves(a.mcy_val, names)
     tx = mcy_texel.Texel(a.mcy_val)
     TF = dict(np.load(os.path.join(a.mcy_val, "texel-feat", "features.npz")))
@@ -233,6 +242,7 @@ def main() -> int:
             + ", ".join(f"{k} {r[f'bsw_{k}']:+.3f}% (agree {r[f'agree_{k}']:.2f}%)" for k in jv)
             + f"  ({time.time() - tl:.0f}s)")
         tag = f"{lam:g}"
+        np.save(os.path.join(a.out, f"mcy-lam{tag}-dw.npy"), wh)
         with open(os.path.join(a.out, f"mcy-lam{tag}.cfg"), "w", newline="\n") as fo:
             fo.write(f"-- HCE weights refitted by mcy_fit.py: Texel ({a.train}) + {lam:g} x move choice"
                      f" ({a.mcy_train})\n")

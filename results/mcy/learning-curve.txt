@@ -1,0 +1,24 @@
+roots   lam  Tex test  bsw Tex   MCY tr   bsw t1   bsw t3  agr t1  agr t3
+1/4     0.3    -0.045   -0.721   -0.358   -0.352   -0.538   37.02   30.36
+1/4       1    +0.228   -0.797   -0.935   -0.708   -0.851   37.05   30.58
+1/4'    0.3    -0.035   -0.577   -0.360   -0.286   -0.433   36.98   30.37
+1/4'      1    +0.237   -0.719   -0.940   -0.642   -0.828   37.13   30.65
+1/2     0.3    -0.047   -0.874   -0.361   -0.334   -0.575   36.98   30.48
+1/2       1    +0.217   -0.671   -0.923   -0.638   -0.768   36.93   30.53
+1/2'    0.3    -0.043   -0.704   -0.346   -0.363   -0.541   37.06   30.36
+1/2'      1    +0.223   -0.564   -0.902   -0.702   -0.775   37.02   30.48
+all     0.3    -0.046   -0.700   -0.349   -0.360   -0.542   37.07   30.36
+all       1    +0.217   -0.734   -0.903   -0.678   -0.816   37.01   30.54
+
+weight noise: RMS of the difference of the weight changes between disjoint subsets, against the RMS of the change
+(engine units, 80 values; the noise of one subset is about diff / sqrt 2)
+lam 0.3: change of all 25.7, of the move-choice part (lam 0.3 - lam 0) 15.9
+  q0 vs q2: diff 6.37 (move-choice part 6.37; correlation of the move-choice parts 0.944); largest: ewKingThreat.mid -43, ewKingThreat.end -20, ewAdvPawn6.end +17
+  h01 vs h23: diff 3.81 (move-choice part 3.81; correlation of the move-choice parts 0.981); largest: ewKingThreat.end -25, ewKingThreat.mid +14, ewPawnBlockA.end +7
+  q0 vs all: diff 2.39
+  h01 vs all: diff 1.92
+lam 1: change of all 34.7, of the move-choice part (lam 1 - lam 0) 35.2
+  q0 vs q2: diff 14.49 (move-choice part 14.49; correlation of the move-choice parts 0.935); largest: ewKingThreat.mid -92, ewAdvPawn6.end +49, ewKingThreat.end -40
+  h01 vs h23: diff 7.91 (move-choice part 7.91; correlation of the move-choice parts 0.981); largest: ewKingThreat.end -49, ewKingThreat.mid +27, ewPawnBlockA.end +17
+  q0 vs all: diff 6.24
+  h01 vs all: diff 3.98
