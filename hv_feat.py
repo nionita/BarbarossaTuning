@@ -87,6 +87,12 @@ Feature sets (--set):
                tO1, tO2   the same for the other side's pieces (capturable by the mover), tO2n
              --check ewEnpHanging recomputes the hanging part of enPrise; see threat_features.
 
+  pstr, zmob, chks, kpe, pind, fork   (finding 69, EVSCAN-REPORT.md) pawn structure (unopposed, candidate passers,
+             pawn behind a passer, passer distance), low mobility (pieces with 0 / 1 safe squares, open directions),
+             quiet and safe checks per piece type, king distance to weak pawns in K+P endings, pins and defence,
+             forks one move away (pawn push, knight); see the functions <set>_features / <set>_side.
+  evscan     all six plus comb and imb in one pass (score test: hv_score.py; one set: hv_fit.py --exclude).
+
 --check NAME recomputes a compiled feature column in Python and compares it with the export (e.g. ewPassPawnLev
 with the compiled epPass* parameters): a check that the harness sees the positions as the engine does.
 
@@ -668,12 +674,421 @@ def kstan_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, i
     return f, col(KS_EP)
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# evscan (finding 69): pstr, zmob, chks, kpe, pind, fork; the set evscan computes all of them plus comb and imb in
+# one pass (one export for the score test, hv_score.py; hv_fit.py --exclude picks a set out of it)
+
+M64 = 0xFFFFFFFFFFFFFFFF
+
+
+def rel_rank(sq: int, c: bool) -> int:
+    """Rank 1..8 seen from the owner of colour c."""
+    r = chess.square_rank(sq)
+    return r + 1 if c == chess.WHITE else 8 - r
+
+
+def ahead(bb: int, c: bool) -> int:
+    """The squares in front of the squares of bb (own file, towards promotion of c), exclusive."""
+    return shadow_up(bb) if c == chess.WHITE else shadow_down(bb)
+
+
+def behind(bb: int, c: bool) -> int:
+    return shadow_down(bb) if c == chess.WHITE else shadow_up(bb)
+
+
+def side_files(bb: int) -> int:
+    """The squares beside the squares of bb (adjacent files, same rank)."""
+    return ((bb & ~FILE_A) >> 1) | (((bb & ~FILE_H) << 1) & M64)
+
+
+def pawn_attacks(board: chess.Board, c: bool) -> int:
+    p = int(board.pieces(chess.PAWN, c))
+    if c == chess.WHITE:
+        return ((((p & ~FILE_A) << 7) | ((p & ~FILE_H) << 9)) & M64)
+    return ((p & ~FILE_A) >> 9) | ((p & ~FILE_H) >> 7)
+
+
+def popc(b: int) -> int:
+    return bin(b).count("1")
+
+
+PSTR_NAMES = ["uo3", "uo4", "uo5", "uoConn", "cand3", "cand4", "cand5", "pBehind", "pDist"]
+
+
+def pstr_side(board: chess.Board, c: bool, passed: int) -> dict:
+    """Pawn structure of colour c: unopposed pawns (no enemy pawn ahead on the file, not passed) by relative rank
+    class (<= 3, 4, >= 5); unopposed pawns with an unopposed neighbour (adjacent file, rank +-1); candidate passers
+    (unopposed, own pawns on the adjacent files level or behind >= enemy pawns on the adjacent files ahead) by rank
+    class; own pawns directly behind an own passer; file distance of the outermost own passers (>= 2 passers)."""
+    f = dict.fromkeys(PSTR_NAMES, 0)
+    own = int(board.pieces(chess.PAWN, c))
+    opp = int(board.pieces(chess.PAWN, not c))
+    mine_passed = own & passed
+    uo = 0
+    for sq in bits(own & ~passed):
+        b = 1 << sq
+        front = ahead(b, c)
+        if front & opp:
+            continue
+        uo |= b
+        r = rel_rank(sq, c)
+        cls = 3 if r <= 3 else (4 if r == 4 else 5)
+        f[f"uo{cls}"] += 1
+        sentries = popc(side_files(front) & opp)
+        support = popc(side_files(behind(b, c) | b) & own)
+        if support >= sentries:
+            f[f"cand{cls}"] += 1
+    for sq in bits(uo):
+        b = 1 << sq
+        near = side_files(b | ((b << 8) & M64) | (b >> 8))
+        if near & uo:
+            f["uoConn"] += 1
+    for sq in bits(mine_passed):
+        back = sq - 8 if c == chess.WHITE else sq + 8
+        if 0 <= back < 64 and (own >> back) & 1:
+            f["pBehind"] += 1
+    files = [chess.square_file(sq) for sq in bits(mine_passed)]
+    if len(files) >= 2:
+        f["pDist"] = max(files) - min(files)
+    return f
+
+
+def pstr_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, dict]:
+    """Pawn structure, mover minus other (see pstr_side); check value: the isolated passed pawns (ewIsolPassed)."""
+    wp = int(board.pieces(chess.PAWN, chess.WHITE))
+    bp = int(board.pieces(chess.PAWN, chess.BLACK))
+    wpa, bpa = passed_sets(wp, bp)
+    passed = wpa | bpa
+    me, op = pstr_side(board, board.turn, passed), pstr_side(board, not board.turn, passed)
+    old = {}
+    if check:
+        def isol_passed(c):
+            own = int(board.pieces(chess.PAWN, c))
+            adj = side_files(own)
+            cover = adj | ((adj << 8) & M64) | (adj >> 8)
+            return popc(own & passed & ~cover)
+        old["ewIsolPassed"] = isol_passed(board.turn) - isol_passed(not board.turn)
+    return {k: me[k] - op[k] for k in PSTR_NAMES}, old
+
+
+ZMOB_NAMES = (["z0N", "z1N", "z0B", "z1B", "z0R", "z1R", "z0Q", "z1Q"]
+              + ["dirB", "dirR", "dirQ", "dlB", "dlR", "dlQ"])
+ZMOB_TYPES = ((chess.KNIGHT, "N", "ewMobilityKnight"), (chess.BISHOP, "B", "ewMobilityBishop"),
+              (chess.ROOK, "R", "ewMobilityRook"), (chess.QUEEN, "Q", "ewMobilityQueen"))
+DIRS = {chess.BISHOP: ((1, 1), (1, -1), (-1, 1), (-1, -1)), chess.ROOK: ((1, 0), (-1, 0), (0, 1), (0, -1))}
+DIRS[chess.QUEEN] = DIRS[chess.BISHOP] + DIRS[chess.ROOK]
+
+
+def mob_area(board: chess.Board, c: bool) -> int:
+    """The squares the engine's mobility counts for colour c (mobDiff, Eval/Core.hs): not an own pawn on the
+    relative ranks 2, 3 or blocked (square ahead occupied), not the own king, not attacked by an enemy pawn."""
+    occ = board.occupied
+    own_p = int(board.pieces(chess.PAWN, c))
+    if c == chess.WHITE:
+        low = chess.BB_RANK_2 | chess.BB_RANK_3
+        blk = occ >> 8
+    else:
+        low = chess.BB_RANK_7 | chess.BB_RANK_6
+        blk = (occ << 8) & M64
+    bad = (own_p & (low | blk)) | int(board.pieces(chess.KING, c)) | pawn_attacks(board, not c)
+    return ~bad & M64
+
+
+def open_dirs(board: chess.Board, sq: int, pt: int, area: int) -> int:
+    """Number of the slider's directions with at least one square of area on the ray (up to the first blocker,
+    which counts as attacked)."""
+    n = 0
+    occ = board.occupied
+    f0, r0 = chess.square_file(sq), chess.square_rank(sq)
+    for df, dr in DIRS[pt]:
+        f, r = f0 + df, r0 + dr
+        while 0 <= f < 8 and 0 <= r < 8:
+            s = r * 8 + f
+            if (area >> s) & 1:
+                n += 1
+                break
+            if (occ >> s) & 1:
+                break
+            f += df
+            r += dr
+    return n
+
+
+def zmob_side(board: chess.Board, c: bool) -> tuple[dict, dict]:
+    """Low mobility of colour c: pieces per type with 0 / exactly 1 safe square (the engine's mobility area);
+    sliders: open directions summed, pieces with at most one open direction. Also the engine's mobility columns
+    (union of the attacks of a type within the area)."""
+    f = dict.fromkeys(ZMOB_NAMES, 0)
+    area = mob_area(board, c)
+    union = {}
+    for pt, ch, col in ZMOB_TYPES:
+        u = 0
+        for sq in board.pieces(pt, c):
+            a = int(board.attacks_mask(sq))
+            u |= a
+            m = popc(a & area)
+            if m == 0:
+                f[f"z0{ch}"] += 1
+            elif m == 1:
+                f[f"z1{ch}"] += 1
+            if pt != chess.KNIGHT:
+                d = open_dirs(board, sq, pt, area)
+                f[f"dir{ch}"] += d
+                if d <= 1:
+                    f[f"dl{ch}"] += 1
+        union[col] = popc(u & area)
+    return f, union
+
+
+def zmob_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, dict]:
+    """Low mobility, mover minus other; check values: the engine's mobility columns ewMobility*."""
+    me, mu = zmob_side(board, board.turn)
+    op, ou = zmob_side(board, not board.turn)
+    return {k: me[k] - op[k] for k in ZMOB_NAMES}, {k: mu[k] - ou[k] for k in mu}
+
+
+CHKS_NAMES = ["chN", "chB", "chR", "chQ", "scN", "scB", "scR", "scQ", "scQc", "scT", "scM"]
+
+
+def chks_side(board: chess.Board, att: bool, enemy_att: int, own_att_noq: int) -> dict:
+    """Quiet checks of colour att against the other king: per piece type the empty squares from which a piece of
+    the type (reaching it now) gives check (ch*), the safe ones (not attacked by the defender, sc*), queen contact
+    checks next to the king attacked only by the king and covered by another own piece (scQc), the number of
+    types with a safe check (scT)."""
+    k = board.king(not att)
+    occ = board.occupied
+    empty = ~occ & M64
+    chk = {chess.KNIGHT: chess.BB_KNIGHT_ATTACKS[k],
+           chess.BISHOP: chess.BB_DIAG_ATTACKS[k][chess.BB_DIAG_MASKS[k] & occ],
+           chess.ROOK: chess.BB_RANK_ATTACKS[k][chess.BB_RANK_MASKS[k] & occ]
+           | chess.BB_FILE_ATTACKS[k][chess.BB_FILE_MASKS[k] & occ]}
+    chk[chess.QUEEN] = chk[chess.BISHOP] | chk[chess.ROOK]
+    f = {}
+    nt = 0
+    for pt, ch in ((chess.KNIGHT, "N"), (chess.BISHOP, "B"), (chess.ROOK, "R"), (chess.QUEEN, "Q")):
+        reach = 0
+        for sq in board.pieces(pt, att):
+            reach |= int(board.attacks_mask(sq))
+        q = reach & chk[pt] & empty
+        s = q & ~enemy_att
+        f[f"ch{ch}"] = popc(q)
+        f[f"sc{ch}"] = popc(s)
+        nt += s != 0
+        if pt == chess.QUEEN:
+            kz = chess.BB_KING_ATTACKS[k]
+            enemy_noking = 0
+            for sq in chess.SquareSet(board.occupied_co[not att] & ~chess.BB_SQUARES[k]):
+                enemy_noking |= int(board.attacks_mask(sq))
+            f["scQc"] = popc(q & kz & ~enemy_noking & own_att_noq)
+    f["scT"] = nt
+    return f
+
+
+def chks_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """Quiet checks, mover minus other (chks_side); scM: the mover's safe check squares alone (not a difference:
+    the mover can give them now)."""
+    att = {}
+    noq = {}
+    for c in (chess.WHITE, chess.BLACK):
+        a = n = 0
+        for sq in chess.SquareSet(board.occupied_co[c]):
+            m = int(board.attacks_mask(sq))
+            a |= m
+            if board.piece_type_at(sq) != chess.QUEEN:
+                n |= m
+        att[c], noq[c] = a, n
+    me = chks_side(board, board.turn, att[not board.turn], noq[board.turn])
+    op = chks_side(board, not board.turn, att[board.turn], noq[not board.turn])
+    f = {k: me[k] - op[k] for k in CHKS_NAMES if k != "scM"}
+    f["scM"] = me["scN"] + me["scB"] + me["scR"] + me["scQ"]
+    return f, 0
+
+
+KPE_NAMES = ["kpeAtt", "kpeDef", "kpeNear"]
+
+
+def weak_pawns(board: chess.Board, c: bool) -> tuple[int, int, int]:
+    """(isolated, backward, isolated not passed) pawns of colour c as the engine sees them (isol, backPawns of
+    Eval/Core.hs): isolated = no own pawn on the adjacent files within one rank; backward = the stop square is
+    attacked by an enemy pawn and no own pawn on an adjacent file behind can cover it."""
+    own = int(board.pieces(chess.PAWN, c))
+    opp = int(board.pieces(chess.PAWN, not c))
+    adj = side_files(own)
+    cover = adj | ((adj << 8) & M64) | (adj >> 8)
+    iso = own & ~cover
+    wp = own if c == chess.WHITE else opp
+    bp = opp if c == chess.WHITE else own
+    passed = passed_sets(wp, bp)[0 if c == chess.WHITE else 1]
+    fa = ahead(adj, c)
+    opa = pawn_attacks(board, not c)
+    if c == chess.WHITE:
+        stops = (own << 8) & M64
+        bstop = stops & opa & ~fa
+        back = bstop >> 8
+    else:
+        stops = own >> 8
+        bstop = stops & opa & ~fa
+        back = (bstop << 8) & M64
+    return iso, back, iso & ~passed
+
+
+def kpe_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, dict]:
+    """King and pawn endings only (no knights, bishops, rooks, queens; 0 elsewhere), mover minus other:
+      kpeAtt   8 - distance of the own king to the nearest enemy weak pawn (isolated or backward; 0 if none)
+      kpeDef   8 - distance of the own king to the nearest own weak pawn
+      kpeNear  8 - distance of the own king to the nearest enemy pawn (any)
+    check values (all rows): ewIsolPawns, ewBackPawns."""
+    w = {c: weak_pawns(board, c) for c in (chess.WHITE, chess.BLACK)}
+    old = {}
+    if check:
+        me, op = board.turn, not board.turn
+        old["ewIsolPawns"] = popc(w[me][2]) - popc(w[op][2])
+        old["ewBackPawns"] = popc(w[me][1]) - popc(w[op][1])
+    f = dict.fromkeys(KPE_NAMES, 0)
+    if board.occupied & ~(board.pawns | board.kings):
+        return f, old
+
+    def close(k, b):
+        if not b:
+            return 0
+        return 8 - min(chess.square_distance(k, s) for s in bits(b))
+    for c in (chess.WHITE, chess.BLACK):
+        sgn = 1 if c == board.turn else -1
+        k = board.king(c)
+        f["kpeAtt"] += sgn * close(k, w[not c][0] | w[not c][1])
+        f["kpeDef"] += sgn * close(k, w[c][0] | w[c][1])
+        f["kpeNear"] += sgn * close(k, int(board.pieces(chess.PAWN, not c)))
+    return f, old
+
+
+PIND_NAMES = ["pinK", "pinQ", "dbl", "defd", "defP"]
+
+
+def pind_side(board: chess.Board, c: bool, own_att: int) -> dict:
+    """Pins and defence of colour c: own knights, bishops, rooks, queens pinned to the own king (by an enemy
+    bishop, rook or queen); own knights, bishops, rooks pinned to an own queen by an enemy bishop or rook (one
+    piece between); squares of the enemy half (relative ranks 5-8) attacked by two or more own knights, bishops,
+    rooks, queens; own knights, bishops, rooks, queens defended (by any own piece), defended by an own pawn."""
+    f = dict.fromkeys(PIND_NAMES, 0)
+    occ = board.occupied
+    pcs = int(board.knights | board.bishops | board.rooks | board.queens) & board.occupied_co[c]
+    for sq in bits(pcs):
+        if board.is_pinned(c, sq):
+            f["pinK"] += 1
+    minor_rook = int(board.knights | board.bishops | board.rooks) & board.occupied_co[c]
+    for q in board.pieces(chess.QUEEN, c):
+        for pt in (chess.BISHOP, chess.ROOK):
+            for s in board.pieces(pt, not c):
+                orth = chess.square_file(q) == chess.square_file(s) or chess.square_rank(q) == chess.square_rank(s)
+                if not chess.BB_RAYS[q][s] or orth != (pt == chess.ROOK):
+                    continue
+                btw = chess.between(q, s) & occ
+                if btw and btw & (btw - 1) == 0 and btw & minor_rook:
+                    f["pinQ"] += 1
+    once = twice = 0
+    for sq in bits(pcs):
+        a = int(board.attacks_mask(sq))
+        twice |= once & a
+        once |= a
+    half = (chess.BB_RANK_5 | chess.BB_RANK_6 | chess.BB_RANK_7 | chess.BB_RANK_8) if c == chess.WHITE else \
+        (chess.BB_RANK_1 | chess.BB_RANK_2 | chess.BB_RANK_3 | chess.BB_RANK_4)
+    f["dbl"] = popc(twice & half)
+    f["defd"] = popc(pcs & own_att)
+    f["defP"] = popc(pcs & pawn_attacks(board, c))
+    return f
+
+
+def pind_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """Pins and defence, mover minus other (pind_side)."""
+    me = pind_side(board, board.turn, attacks(board, board.turn))
+    op = pind_side(board, not board.turn, attacks(board, not board.turn))
+    return {k: me[k] - op[k] for k in PIND_NAMES}, 0
+
+
+FORK_NAMES = ["fPM", "fPO", "ptM", "ptO", "nfM", "nfO"]
+
+
+def fork_side(board: chess.Board, c: bool, att: dict, piece_att: dict) -> tuple[int, int, int]:
+    """Forks one move away for colour c (Eval/FORK-TERMS.md): (a safe pawn push, single or double, attacks two
+    enemy pieces (not pawns, the king counts); number of enemy pieces a safe pawn push would attack; a knight can
+    go to a safe square from which it attacks two valuable targets: king, queen, rook, an undefended minor).
+    Safe: not attacked by an enemy pawn, and not attacked by the enemy at all or defended."""
+    e = not c
+    occ = board.occupied
+    own_p = int(board.pieces(chess.PAWN, c))
+    tgt = board.occupied_co[e] & ~board.pawns
+    epa = pawn_attacks(board, e)
+    if c == chess.WHITE:
+        single = (own_p << 8) & ~occ & M64
+        double = ((single & chess.BB_RANK_3) << 8) & ~occ & M64
+        both = ((tgt & ~FILE_A) >> 9) & ((tgt & ~FILE_H) >> 7)
+    else:
+        single = (own_p >> 8) & ~occ
+        double = ((single & chess.BB_RANK_6) >> 8) & ~occ
+        both = (((tgt & ~FILE_A) << 7) & M64) & (((tgt & ~FILE_H) << 9) & M64)
+    safe = ~epa & (~att[e] | att[c]) & M64
+    push = (single | double) & safe
+    fp = int(push & both != 0)
+    hit = 0
+    for sq in bits(push):
+        hit |= chess.BB_PAWN_ATTACKS[c][sq] & tgt
+    pt = popc(hit)
+    val = int(board.kings | board.queens | board.rooks) & board.occupied_co[e]
+    val |= int(board.knights | board.bishops) & board.occupied_co[e] & ~att[e]
+    nf = 0
+    if popc(val) >= 2:
+        for n in board.pieces(chess.KNIGHT, c):
+            others = 0
+            for sq, a in piece_att[c].items():
+                if sq != n:
+                    others |= a
+            land = chess.BB_KNIGHT_ATTACKS[n] & ~board.occupied_co[c] & ~epa & (~att[e] | others) & M64
+            for l in bits(land):
+                if popc(chess.BB_KNIGHT_ATTACKS[l] & val & ~(1 << l)) >= 2:
+                    nf = 1
+                    break
+            if nf:
+                break
+    return fp, pt, nf
+
+
+def fork_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """Forks one move away, mover (M) and other (O) apart, not differences (fork_side)."""
+    piece_att = {c: {sq: int(board.attacks_mask(sq)) for sq in chess.SquareSet(board.occupied_co[c])}
+                 for c in (chess.WHITE, chess.BLACK)}
+    att = {}
+    for c in (chess.WHITE, chess.BLACK):
+        a = 0
+        for v in piece_att[c].values():
+            a |= v
+        att[c] = a
+    m = fork_side(board, board.turn, att, piece_att)
+    o = fork_side(board, not board.turn, att, piece_att)
+    return {"fPM": m[0], "fPO": o[0], "ptM": m[1], "ptO": o[1], "nfM": m[2], "nfO": o[2]}, 0
+
+
+EVSCAN_PARTS = ("pstr", "zmob", "chks", "kpe", "pind", "fork", "comb", "imb")
+
+
+def evscan_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """All sets of evscan in one pass."""
+    f = {}
+    for s in EVSCAN_PARTS:
+        g, _ = SETS[s][1](board, phase, False)
+        f.update(g)
+    return f, 0
+
+
 SETS = {"pass": (PASS_NAMES, pass_features), "imb": (IMB_NAMES, imb_features), "katt": (KATT_NAMES, katt_features),
         "ptan": (TAN_NAMES, ptan_features), "kstan": (KS_NAMES, kstan_features),
         "comb": (COMB_NAMES, comb_features), "storm": (STORM_NAMES, storm_features),
         "threat": (THREAT_NAMES, threat_features), "shelq": (SHELQ_NAMES, shelq_features),
         "kcq": (KCQ_NAMES, kcq_features), "wmob": (WMOB_NAMES, wmob_features),
-        "kshw": (SHELQ_NAMES + WMOB_NAMES, kshw_features)}
+        "kshw": (SHELQ_NAMES + WMOB_NAMES, kshw_features),
+        "pstr": (PSTR_NAMES, pstr_features), "zmob": (ZMOB_NAMES, zmob_features),
+        "chks": (CHKS_NAMES, chks_features), "kpe": (KPE_NAMES, kpe_features),
+        "pind": (PIND_NAMES, pind_features), "fork": (FORK_NAMES, fork_features)}
+SETS["evscan"] = ([n for s in EVSCAN_PARTS for n in SETS[s][0]], evscan_features)
 
 
 def set_ep(spec: str) -> None:
@@ -711,6 +1126,8 @@ def do_file(job):
             f, old = fn(board, int(row[iph]), bool(check))
             if check:
                 n += 1
+                if isinstance(old, dict):
+                    old = old[check]
                 if old != int(row[ichk]):
                     bad += 1
                     if first_bad is None:

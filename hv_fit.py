@@ -269,6 +269,12 @@ def main() -> int:
     ap.add_argument("--drop", default="",
                     help="comma separated HCE weight names to remove: their contribution (compiled weights) is taken "
                          "out of the eval and they are written with weight 0 to the configs")
+    ap.add_argument("--exclude", default="",
+                    help="regex: feature columns (new ones, weight 0 in weights.csv) to leave out entirely, e.g. "
+                         "to fit one set of a combined export (hv_feat.py --set evscan)")
+    ap.add_argument("--row-losses", action="store_true",
+                    help="write the per row test losses of every model (test-losses-<model>.npy, file order) for "
+                         "intervals by game blocks (hv_rows_ci.py)")
     ap.add_argument("--free", default="",
                     help="regex: with free HCE weights only the weights whose name matches are free, the others stay "
                          "at their compiled values; 'NAME.mid' / 'NAME.end' are matched too (e.g. 't_.*[.]end')")
@@ -309,6 +315,15 @@ def main() -> int:
     else:
         v = hd.load(vfiles, args.max_score, source_re=sre, sources=srcs)
         sel, test = take(v, np.arange(0, v.n, 2)), take(v, np.arange(1, v.n, 2))
+    if args.exclude:
+        gone = [n for n in train.names if re.fullmatch(args.exclude, n)]
+        if not gone:
+            raise SystemExit(f"--exclude {args.exclude}: no column matches")
+        w0x = hd.read_weights(os.path.dirname(train.files[0]))
+        if any(w0x[n] != (0, 0) for n in gone):
+            raise SystemExit(f"--exclude: only columns with weight 0 (new features), not {gone}")
+        train, sel, test = (drop_features(d, gone, w0x) for d in (train, sel, test))
+        say(f"excluded columns: {', '.join(gone)}")
     dropped = [n for n in args.drop.split(",") if n]
     if dropped:
         w0d = hd.read_weights(os.path.dirname(train.files[0]))
@@ -379,6 +394,8 @@ def main() -> int:
                                   "test": float(lt[mt].mean()) if mt.any() else float("nan")}
         results[name] = r
         xs[name] = x
+        if args.row_losses:
+            np.save(os.path.join(args.out, f"test-losses-{name}.npy"), prob.on(test).losses(x).astype(np.float32))
         say(f"{name:14s} train {r['train']:.6f}  sel {r['sel']:.6f}  test {r['test']:.6f}  "
             f"k {r['k']:6.1f}  c {r['c']:6.1f}  " + "  ".join(f"{k} {v}" for k, v in extra.items())
             + f"  ({time.time() - t0:.0f}s)")
