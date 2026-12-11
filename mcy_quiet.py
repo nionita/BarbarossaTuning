@@ -7,7 +7,8 @@ the quiescence search) is compared with the root's: equal = no capture on the wh
 Writes id,root_pieces,leaf_pieces,quiet.
 
 index: index variants of a work folder with only the quiet roots: index-q-<name>.npz from index-<name>.npz (or
-index.npz for "own"), e.g. own and sf.
+index.npz for "own"), e.g. own and sf; with --kind capture the roots whose PV has a capture: index-c-<name>.npz (roots
+without a flag, no search line or no leaf, are in neither).
 
 Examples:
     python mcy_quiet.py flags --meta C:\\Learn\\Tune\\mcy-data\\roots\\bench-t1.meta.csv
@@ -84,16 +85,18 @@ def index(a: argparse.Namespace) -> int:
 
     from mcy_disagree import subset
 
+    want = "1" if a.kind == "quiet" else "0"
+    tag = "q" if a.kind == "quiet" else "c"
     with open(a.flags, newline="") as f:
-        quiet = {r["id"] for r in csv.DictReader(f) if r["quiet"] == "1"}
+        quiet = {r["id"] for r in csv.DictReader(f) if r["quiet"] == want}
     for nm in a.names.split(","):
         src = "index.npz" if nm == "own" else f"index-{nm}.npz"
         ix = dict(np.load(os.path.join(a.work, src)))
         ids = np.array([str(x).removeprefix("sf-") for x in ix["r_id"]])
         keep = np.isin(ids, list(quiet))
         out = subset(ix, keep)
-        np.savez(os.path.join(a.work, f"index-q-{nm}.npz"), **out)
-        print(f"index-q-{nm}.npz: {int(keep.sum()):,} of {len(keep):,} roots, {len(out['m_root']):,} moves")
+        np.savez(os.path.join(a.work, f"index-{tag}-{nm}.npz"), **out)
+        print(f"index-{tag}-{nm}.npz: {int(keep.sum()):,} of {len(keep):,} roots, {len(out['m_root']):,} moves")
     return 0
 
 
@@ -109,6 +112,7 @@ def main() -> int:
     p.add_argument("--work", required=True)
     p.add_argument("--flags", required=True)
     p.add_argument("--names", default="own,sf")
+    p.add_argument("--kind", choices=("quiet", "capture"), default="quiet")
     a = ap.parse_args()
     return flags(a) if a.cmd == "flags" else index(a)
 

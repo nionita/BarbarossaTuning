@@ -1,5 +1,6 @@
 """Held-out numbers of weight sets built from the fits: F0, the move-choice shifts alone (on the compiled weights),
-F0 + shift. Texel: weights frozen (rounded as a config gives them), offset and k per source refitted on the train set."""
+F0 + shift. Texel: weights frozen (rounded as a config gives them), offset and k per source refitted on the train set.
+Arguments: substrings of set names to judge (none: all); the compiled eval is always the first row."""
 import math
 import os
 import sys
@@ -78,6 +79,13 @@ def main():
         "quiet own shift 1": L(r"C:\Learn\Tune\mcy-data\quiet\own", "1") - F0,
         "quiet sf shift 1": L(r"C:\Learn\Tune\mcy-data\quiet\sf", "1") - F0,
     }
+    capt = r"C:\Learn\Tune\mcy-data\capt"
+    for sub, nm in (("sf", "capture sf shift 1"), ("sf-h0", "capture sf h0 shift 1"),
+                    ("sf-h1", "capture sf h1 shift 1")):
+        if os.path.exists(os.path.join(capt, sub, "mcy-lam1-dw.npy")):
+            sets[nm] = L(os.path.join(capt, sub), "1") - F0
+    if len(sys.argv) > 1:
+        sets = {k: v for k, v in sets.items() if k == "compiled" or any(a in k for a in sys.argv[1:])}
     base = None
     print(f"{'set':<28}{'Tex sel':>9}{'Tex test':>9}{'bsw Tex':>9}" + "".join(f"{k:>8}" for k in ("sf", "t1", "t3"))
           + "   RMS change")

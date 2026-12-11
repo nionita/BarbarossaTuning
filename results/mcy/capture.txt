@@ -1,0 +1,23 @@
+Capture roots alone (2026-12-11, the user's question after mcyq-s1-10k: do we need a mix of quiet and non-quiet roots?)
+
+Training roots by Barbarossa's PV (mcy_quiet.py flags): 104,315 with a capture on the PV (index-c-sf.npz,
+mcy_quiet.py index --kind capture), 37,626 quiet (index-q-sf.npz), 11,384 without a flag; all 153,325.
+Fits: mcy_fit.py, Stockfish teacher, lam 0,1 (C:\Learn\Tune\mcy-data\capt\sf; halves by game --mcy-games 2:0, 2:1).
+Reading fixed before the numbers: capture against all >= 0.97 and held-out t1 / t3 inside the spread of the halves:
+the quiet roots do not matter; better by more than the spread: they dilute; worse: the mix helps.
+
+Shift lam 1 minus lam 0 (engine units): RMS all 25.0, capture 32.4 (halves 33.2, 32.4), quiet 14.1
+correlations: capture-all +0.986, capture halves +0.961 (each with capture +0.990), quiet-all +0.676, quiet-capture +0.559
+least squares: all = 0.68 capture + 0.32 quiet, residual RMS 1.7 of 25.0 (the root shares: 68%, 25% + 7% unflagged)
+
+Held out, the shift alone on the compiled weights (mcy_judge_sets.py, Texel offsets refitted):
+set                           Tex sel Tex test  bsw Tex      sf      t1      t3   RMS change
+sf shift 1 (all roots)         +0.323   +0.305   -0.025  -0.568  -0.632  -0.668   25.1
+quiet sf shift 1               +0.049   +0.056   -0.140  -0.306  -0.396  -0.373   14.0
+capture sf shift 1             +0.410   +0.418   +0.022  -0.596  -0.642  -0.686   32.4
+capture sf h0 shift 1          +0.370   +0.393   -0.047  -0.597  -0.632  -0.712   33.2
+capture sf h1 shift 1          +0.413   +0.419   +0.048  -0.592  -0.649  -0.680   32.4
+
+Reading: the quiet roots do not matter for the move choice (capture alone -0.01 t1, -0.02 t3 against all roots,
+inside the halves' spread of 0.02 / 0.03); the all-roots shift is the root-weighted average of the two directions.
+The quiet part shortens the step (RMS 25 against 32) and costs less Texel loss (+0.31 against +0.42 test).
