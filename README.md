@@ -153,3 +153,23 @@ Notes:
   Origin line before each bestmove; 1.4 MB per game). Builds before `ucidat` name the log by the start second
   only, so engines started in the same second write interleaved lines into one file: such logs give wrong
   leaves (searches cut at another process's bestmove) and are not usable.
+
+## Move-choice yardstick and fit (branch `mcy`, 2026-12-10)
+
+Results and reasoning: `TUNING-HISTORY.md` of the Barbarossa repository (findings 72, 73) and its register block
+"Move-choice yardstick". Working folder `C:\Learn\Tune\mcy-data`; Barbarossa branch `mcy` adds
+`SelfPlay --move-leaves` (the leaf of every legal move of a root, depth 1). A candidate eval is judged by how its
+leaf evals pick the teacher's move (softmax cross entropy, temperature fitted); the fit adds that loss to the Texel
+loss of `hv_fit.py`. Every script's docstring has the full example.
+
+1. Roots with the teacher's move: `mcy_roots.py` (T1 from Barbarossa `-d` data, `--data-match`; T3 from a fastchess
+   PGN: the opponents' moves).
+2. Leaves: `SelfPlay-mcy --move-leaves <out> -i <roots> [-s skip -f limit]` (split over processes).
+3. Index and chunks: `mcy_leaves.py prep`; candidate evals of the leaves: `mcy_leaves.py export` (one `TuneSGD -X` per
+   candidate, `cands.csv` name,exe,cfg); linear features for the fit: `mcy_leaves.py features`.
+4. Texel on the same games: `mcy_texel.py prep` / `export` (the joined leaves of the games, offset and scale per run).
+5. Judge against played pairs: `mcy_eval.py --pairs pairs.csv --texel` (`--index` for another teacher).
+6. Fit: `mcy_fit.py` (Texel + lam x move choice, lam path; `--mcy-games` subsets by game, `--mcy-index` teacher);
+   held-out numbers of derived weight sets: `mcy_judge_sets.py`; learning curve: `mcy_lc_compare.py`.
+7. Stockfish as the teacher: `mcy_sf_teacher.py run` (best move at a node limit), then `teach` (`--mode replace` for
+   the fit, `--mode add` for the yardstick next to t1 and t3).
