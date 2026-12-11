@@ -286,7 +286,10 @@ def logit(a: argparse.Namespace) -> int:
 
     import mcy_fit
 
-    names = [r["name"] for r in csv.DictReader(open(os.path.join(a.work, "feat", "weights.csv")))]
+    names = [r["name"] for r in csv.DictReader(open(os.path.join(a.work, a.feat, "weights.csv")))]
+    dw = np.load(a.dw) if a.dw else None      # a fitted weight change (mcy_fit.py mcy-lam<x>-dw.npy) on a.feat
+    if dw is not None and dw.shape[0] != len(names):
+        raise SystemExit(f"--dw has {dw.shape[0]} weights, {a.feat} {len(names)} columns")
     C = np.load(os.path.join(a.work, "classes.npz"))
     cls = [str(c) for c in C["names"]]
     full = np.load(os.path.join(a.work, "index.npz"))
@@ -296,12 +299,14 @@ def logit(a: argparse.Namespace) -> int:
         quiet = {r["id"] for r in csv.DictReader(f) if r["quiet"] == "1"}
     cols: dict[tuple, tuple] = {}
     for tname, index in (("own", "index.npz"), ("sf", "index-sf.npz")):
+        if tname not in a.teachers.split(","):
+            continue
         sub = np.load(os.path.join(a.work, index))
         rid_sub = np.array([str(x).removeprefix("sf-") for x in sub["r_id"]])
         pos = np.array([key_full[(rid_sub[r], m)] for r, m in zip(sub["m_root"], sub["m_move"])])
         bits = C["bits"][pos]
-        M = mcy_fit.Moves(a.work, names, index=index)
-        v = M.values(None)
+        M = mcy_fit.Moves(a.work, names, index=index, feat=a.feat)
+        v = M.values(dw)
         counts_all = np.diff(np.r_[M.starts, len(v)])
         npm = sub["r_npm"]
         isq = np.isin(rid_sub, list(quiet))
@@ -346,6 +351,9 @@ def main() -> int:
     p = sp.add_parser("logit")
     p.add_argument("--work", required=True)
     p.add_argument("--quiet", required=True)
+    p.add_argument("--feat", default="feat", help="leaf feature folder in work (e.g. feat-mcyb)")
+    p.add_argument("--dw", default="", help="fitted weight change on the columns of --feat (default: compiled eval)")
+    p.add_argument("--teachers", default="own,sf")
     p = sp.add_parser("report")
     p.add_argument("--work", required=True)
     p.add_argument("--index", default="index.npz")

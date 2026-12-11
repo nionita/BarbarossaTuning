@@ -92,6 +92,10 @@ Feature sets (--set):
              quiet and safe checks per piece type, king distance to weak pawns in K+P endings, pins and defence,
              forks one move away (pawn push, knight); see the functions <set>_features / <set>_side.
   evscan     all six plus comb and imb in one pass (score test: hv_score.py; one set: hv_fit.py --exclude).
+  cast       castling rights, castled king, king in the centre without rights (finding 74: move classes)
+  kact       king activity in all phases: centre, nearest pawn, nearest enemy (weak) pawn, pawns near the king
+  ract       rook activity: open file (on top of ewRookHOpen), 7th rank, doubled, beyond the own half
+  mcyb       cast, kact and ract in one pass (fitted in the move-choice fit: mcy_fit.py --feat, --exclude)
 
 --check NAME recomputes a compiled feature column in Python and compares it with the export (e.g. ewPassPawnLev
 with the compiled epPass* parameters): a check that the harness sees the positions as the engine does.
@@ -1067,6 +1071,100 @@ def fork_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, in
     return {"fPM": m[0], "fPO": o[0], "ptM": m[1], "ptO": o[1], "nfM": m[2], "nfO": o[2]}, 0
 
 
+CAST_NAMES = ["crK", "crQ", "castled", "kStuck"]
+
+
+def cast_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """Castling (finding 74: the teachers castle more and move the king in the middle game less than the eval
+    expects), mover minus other:
+      crK, crQ  the king side / queen side castling right
+      castled   no castling right left and the king on the relative first rank on files a-c or g-h
+      kStuck    no castling right left and the king on files d-f of the relative ranks 1-2"""
+    f = dict.fromkeys(CAST_NAMES, 0)
+    for c in (chess.WHITE, chess.BLACK):
+        sgn = 1 if c == board.turn else -1
+        k_side = board.has_kingside_castling_rights(c)
+        q_side = board.has_queenside_castling_rights(c)
+        f["crK"] += sgn * int(k_side)
+        f["crQ"] += sgn * int(q_side)
+        if not k_side and not q_side:
+            k = board.king(c)
+            r, fl = rel_rank(k, c), chess.square_file(k)     # ranks 1 .. 8
+            f["castled"] += sgn * int(r == 1 and (fl <= 2 or fl >= 6))
+            f["kStuck"] += sgn * int(r <= 2 and 3 <= fl <= 5)
+    return f, 0
+
+
+KACT_NAMES = ["kaCent", "kaNear", "kaOpp", "kaWeak", "kaMass"]
+
+
+def kact_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """King activity (finding 74: in the end game the teachers move the king toward the centre and the pawns more
+    than the eval expects; the eval has the PST and the king near passed pawns only), all phases (the fit gives a
+    mid and an end weight), mover minus other, distances by king steps:
+      kaCent   3 - distance of the king to the centre squares d4, e4, d5, e5 (0 .. 3)
+      kaNear   7 - distance to the nearest pawn of either side (0 without pawns)
+      kaOpp    7 - distance to the nearest enemy pawn
+      kaWeak   7 - distance to the nearest enemy weak pawn (isolated or backward as the engine, see weak_pawns)
+      kaMass   pawns of either side within distance 2 of the king"""
+    f = dict.fromkeys(KACT_NAMES, 0)
+
+    def near(k, b):
+        return 7 - min(chess.square_distance(k, s) for s in bits(b)) if b else 0
+    allp = int(board.pawns)
+    for c in (chess.WHITE, chess.BLACK):
+        sgn = 1 if c == board.turn else -1
+        k = board.king(c)
+        fl, rk = chess.square_file(k), chess.square_rank(k)
+        f["kaCent"] += sgn * (3 - max(abs(2 * fl - 7), abs(2 * rk - 7)) // 2)
+        f["kaNear"] += sgn * near(k, allp)
+        f["kaOpp"] += sgn * near(k, int(board.pieces(chess.PAWN, not c)))
+        iso, back, _ = weak_pawns(board, not c)
+        f["kaWeak"] += sgn * near(k, iso | back)
+        f["kaMass"] += sgn * sum(1 for s in bits(allp) if chess.square_distance(k, s) <= 2)
+    return f, 0
+
+
+RACT_NAMES = ["rOpen", "r7", "rDbl", "rFwd"]
+
+
+def ract_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """Rook activity (finding 74: the teachers move rooks to open and half-open files more than the eval expects;
+    the engine's ewRookHOpen counts rooks on files without own pawns, open or half-open alike), mover minus other:
+      rOpen  rooks on a file without pawns (on top of ewRookHOpen)
+      r7     rooks on the relative 7th rank
+      rDbl   files without own pawns with two or more own rooks or queens, at least one of them a rook
+      rFwd   rooks on the relative ranks 4 .. 8 (beyond the own half)"""
+    f = dict.fromkeys(RACT_NAMES, 0)
+    allp = int(board.pawns)
+    for c in (chess.WHITE, chess.BLACK):
+        sgn = 1 if c == board.turn else -1
+        ownp = int(board.pieces(chess.PAWN, c))
+        rooks = list(board.pieces(chess.ROOK, c))
+        heavy = rooks + list(board.pieces(chess.QUEEN, c))
+        for r in rooks:
+            fb = chess.BB_FILES[chess.square_file(r)]
+            f["rOpen"] += sgn * int(not allp & fb)
+            f["r7"] += sgn * int(rel_rank(r, c) == 7)
+            f["rFwd"] += sgn * int(rel_rank(r, c) >= 4)
+        for fl in {chess.square_file(r) for r in rooks}:
+            if not ownp & chess.BB_FILES[fl] and sum(1 for h in heavy if chess.square_file(h) == fl) >= 2:
+                f["rDbl"] += sgn
+    return f, 0
+
+
+MCYB_PARTS = ("cast", "kact", "ract")
+
+
+def mcyb_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """The three sets of finding 74 (cast, kact, ract) in one pass."""
+    f = {}
+    for s in MCYB_PARTS:
+        g, _ = SETS[s][1](board, phase, False)
+        f.update(g)
+    return f, 0
+
+
 EVSCAN_PARTS = ("pstr", "zmob", "chks", "kpe", "pind", "fork", "comb", "imb")
 
 
@@ -1089,6 +1187,9 @@ SETS = {"pass": (PASS_NAMES, pass_features), "imb": (IMB_NAMES, imb_features), "
         "chks": (CHKS_NAMES, chks_features), "kpe": (KPE_NAMES, kpe_features),
         "pind": (PIND_NAMES, pind_features), "fork": (FORK_NAMES, fork_features)}
 SETS["evscan"] = ([n for s in EVSCAN_PARTS for n in SETS[s][0]], evscan_features)
+SETS.update({"cast": (CAST_NAMES, cast_features), "kact": (KACT_NAMES, kact_features),
+             "ract": (RACT_NAMES, ract_features)})
+SETS["mcyb"] = ([n for s in MCYB_PARTS for n in SETS[s][0]], mcyb_features)
 
 
 def set_ep(spec: str) -> None:

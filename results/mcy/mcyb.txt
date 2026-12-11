@@ -1,0 +1,108 @@
+# New candidate sets from the move classes (finding 74 c, 2026-12-11): cast, kact, ract (hv_feat.py --set mcyb)
+
+Expectations written 2026-12-11 before the export and the fits of the sets cast, kact, ract (finding 74 b, one set
+free at a time, lam 0.3, Stockfish teacher, change against the weights-only fit; for comparison chks: bsw sf -0.55%):
+- cast (castling rights K / Q, castled king, king stuck in the centre without rights): the teacher castles in 0.4 ..
+  0.7% of the roots and moves the king in the middle game in about 1%, gaps +40 .. +60 cp: bsw sf -0.03 .. -0.10%,
+  Texel test about 0 (0.8% of the benchmark rows have castling rights).
+- kact (king toward the centre, the nearest pawn, the nearest enemy pawn and weak pawn, pawns near the king): end game
+  king moves toward centre or pawns are 4 .. 7% of the teacher moves, gaps +20 .. +30 cp: bsw sf -0.10 .. -0.25%,
+  Texel test -0.02 .. -0.05%.
+- ract (rook on an open file on top of ewRookHOpen, on the 7th, doubled on a file without own pawns, beyond the own
+  half): rook moves to open / half-open files are about 10% of the teacher moves, gaps +40 .. +60 cp in the middle
+  game: bsw sf -0.10 .. -0.30%, Texel test 0 .. +0.03% (Texel held ewRookHOpen back).
+
+# One set free at a time, Stockfish teacher, all roots (evs/set-<set>); baseline = fit-sf (weights only):
+Summary (changes in % of the compiled eval's loss; negative = better):
+   lam  Tex test  Tex sel  bsw Tex   MCY tr   bsw sf   bsw t1   bsw t3   agr sf   agr t1   agr t3
+     0    -0.083   -0.282   -0.781   -0.027   -0.101   +0.094   -0.165    29.34    36.84    30.23
+   0.1    -0.070   -0.274   -0.764   -0.137   -0.225   -0.069   -0.322    29.38    36.93    30.29
+   0.3    -0.025   -0.234   -0.819   -0.310   -0.349   -0.192   -0.462    29.51    36.97    30.47
+== cast
+     0    -0.081   -0.293   -1.002   -0.040   -0.123   +0.117   -0.290    29.35    36.78    30.37
+   0.3    -0.039   -0.241   -0.794   -0.340   -0.369   -0.204   -0.487    29.49    36.92    30.46
+== kact
+     0    -0.160   -0.353   -1.008   -0.079   -0.163   +0.117   -0.302    29.45    36.76    30.32
+   0.3    -0.120   -0.296   -1.029   -0.382   -0.433   -0.196   -0.631    29.61    36.90    30.52
+== ract
+     0    -0.114   -0.307   -0.820   -0.051   -0.124   +0.073   -0.188    29.34    36.86    30.17
+   0.3    -0.053   -0.263   -0.855   -0.349   -0.386   -0.225   -0.508    29.51    36.95    30.40
+== all three (evs/mcyb)
+     0    -0.188   -0.398   -1.088   -0.110   -0.190   +0.123   -0.407    29.47    36.78    30.42
+   0.3    -0.154   -0.342   -0.926   -0.437   -0.462   -0.225   -0.625    29.59    36.93    30.43
+     1    +0.084   -0.043   -1.099   -0.880   -0.839   -0.597   -1.079    29.88    37.00    30.87
+
+# Fitted weights of the new columns:
+lam 0.00: changes of 8+ units or 25%+): ewKingPawn.mid -47 -> -6, ewKingPawn.end 139 -> 94, ewRookHOpen.mid 82 -> 56, crK.end 0 -> -46, crQ.mid 0 -> -157, crQ.end 0 -> 154, castled.mid 0 -> -95, castled.end 0 -> 43, kStuck.mid 0 -> -139, kStuck.end 0 -> 47, kaCent.mid 0 -> -12, kaCent.end 0 -> -26, kaNear.end 0 -> 49, kaOpp.mid 0 -> -46, kaOpp.end 0 -> 92, kaWeak.mid 0 -> 12, rOpen.mid 0 -> 58, rOpen.end 0 -> 11, r7.mid 0 -> 33, r7.end 0 -> -38, rDbl.mid 0 -> 15, rDbl.end 0 -> 48, rFwd.mid 0 -> -8, rFwd.end 0 -> 58,
+lam 0.30: changes of 8+ units or 25%+): ewKingPawn.mid -47 -> 2, ewKingPawn.end 139 -> 83, ewRookHOpen.mid 82 -> 60, crK.mid 0 -> 43, crK.end 0 -> -74, crQ.mid 0 -> -124, crQ.end 0 -> 143, castled.mid 0 -> -76, castled.end 0 -> 20, kStuck.mid 0 -> -148, kStuck.end 0 -> 37, kaCent.mid 0 -> -22, kaCent.end 0 -> -14, kaNear.mid 0 -> -15, kaNear.end 0 -> 64, kaOpp.mid 0 -> -48, kaOpp.end 0 -> 88, kaWeak.mid 0 -> 14, rOpen.mid 0 -> 75, r7.mid 0 -> 39, r7.end 0 -> -38, rDbl.mid 0 -> 28, rDbl.end 0 -> 51, rFwd.mid 0 -> -15, rFwd.end 0 -> 58,
+lam 1.00: changes of 8+ units or 25%+): ewKingPawn.mid -47 -> 18, ewKingPawn.end 139 -> 64, ewRookHOpen.end 68 -> 94, crK.mid 0 -> 96, crK.end 0 -> -110, crQ.mid 0 -> -77, crQ.end 0 -> 130, castled.mid 0 -> -46, castled.end 0 -> -20, kStuck.mid 0 -> -157, kStuck.end 0 -> 21, kaCent.mid 0 -> -44, kaCent.end 0 -> 10, kaNear.mid 0 -> -31, kaNear.end 0 -> 91, kaOpp.mid 0 -> -50, kaOpp.end 0 -> 77, kaWeak.mid 0 -> 17, rOpen.mid 0 -> 106, rOpen.end 0 -> -32, r7.mid 0 -> 43, r7.end 0 -> -33, rDbl.mid 0 -> 49, rDbl.end 0 -> 58, rFwd.mid 0 -> -25, rFwd.end 0 -> 59,
+
+# Class gaps left after the fits (mcy_classes.py logit --dw):
+Stockfish teacher, roots all: class bonus mg / eg (cp at the leaf) left after each fit at lam 0.3
+class                                                 compiled           weights   +cast,kact,ract        +63 evscan
+castling                                       +45.7  +60.4     +51.2  +55.7     +50.9  +58.0     +52.5  +48.8  
+king move mg (not castling)                    -33.9      .     -37.8      .     -37.1      .     -39.1      .  
+shelter pawn push (own king's wing)            -21.8  -16.3     -23.2  -16.2     -23.2  -15.9     -22.7  -13.8  
+rook to open file                              +61.0  +12.7     +59.7  +11.7     +56.0  +11.2     +62.2  +10.9  
+rook to half-open file                         +44.4  +27.8     +43.9  +26.7     +45.9  +27.5     +45.9  +25.4  
+rook to 7th                                    +14.6   +3.5     +14.8   +2.8     +15.0   +3.3     +15.8   +2.4  
+rook                                           -17.3   -6.5     -17.1   -6.2     -17.1   -6.1     -18.6   -5.7  
+king toward center eg                              .  +22.4         .  +22.5         .  +21.7         .  +22.1  
+king away from center eg                           .  -24.1         .  -24.0         .  -22.8         .  -23.4  
+king toward pawns eg                               .  +29.7         .  +29.7         .  +27.0         .  +28.8  
+development (N, B from the back rank, mg)      +23.9      .     +23.2      .     +23.3      .     +23.5      .  
+pawn                                           +23.8  +27.0     +26.2  +27.0     +26.5  +27.1     +25.4  +25.3  
+knight                                         +16.0  +20.3     +16.0  +20.2     +16.0  +20.3     +16.6  +19.6  
+centralizing                                    +8.4   +8.2      +8.7   +7.8      +8.6   +7.5      +8.8   +7.1  
+check                                          +20.5  +67.1     +19.1  +64.6     +18.9  +64.3     +19.5  +58.1  
+new threat (attacks higher or undefended)      +22.8  +25.9     +21.0  +25.2     +21.0  +25.1     +22.5  +24.1  
+evasion (piece attacked by lower or undefen    +41.3  +28.0     +44.8  +28.6     +44.8  +28.4     +46.8  +28.0  
+
+Stockfish teacher, roots quiet: class bonus mg / eg (cp at the leaf) left after each fit at lam 0.3
+class                                                 compiled           weights   +cast,kact,ract        +63 evscan
+castling                                       +39.3  +84.9     +45.2  +78.7     +44.7  +80.0     +44.2  +65.5  
+king move mg (not castling)                    -26.0      .     -30.0      .     -29.2      .     -29.9      .  
+shelter pawn push (own king's wing)            -16.0  -40.0     -19.2  -39.3     -19.5  -37.9     -19.4  -33.9  
+rook to open file                              +53.8  +15.6     +53.1  +14.9     +49.3  +14.5     +53.8  +13.5  
+rook to half-open file                         +40.9  +36.4     +40.7  +35.2     +42.6  +35.7     +41.4  +32.0  
+rook to 7th                                    +10.8   -0.4     +11.6   -0.9     +12.2   -0.4     +11.0   -1.3  
+rook                                           -14.5   -4.8     -14.2   -4.5     -14.2   -4.3     -15.5   -4.1  
+king toward center eg                              .  +29.9         .  +29.6         .  +28.6         .  +27.6  
+king away from center eg                           .  -33.3         .  -32.9         .  -31.6         .  -30.4  
+king toward pawns eg                               .  +48.7         .  +48.2         .  +44.3         .  +44.2  
+development (N, B from the back rank, mg)      +20.2      .     +19.7      .     +19.6      .     +17.7      .  
+pawn                                           +21.8  +55.1     +26.4  +54.0     +26.9  +53.2     +26.1  +49.0  
+knight                                         +18.3  +22.5     +18.7  +22.3     +18.7  +22.2     +19.0  +21.0  
+centralizing                                   +13.4  +10.0     +14.2   +9.6     +14.1   +9.3     +14.0   +8.5  
+check                                          +23.6 +102.6     +20.7  +99.6     +20.9  +98.1     +18.0  +87.5  
+new threat (attacks higher or undefended)      +21.3  +35.0     +18.7  +34.1     +18.8  +33.5     +19.3  +30.7  
+evasion (piece attacked by lower or undefen    +55.8  +39.6     +61.4  +39.3     +61.2  +38.6     +61.8  +35.5  
+
+
+== logit-w03
+sf  all   mg: 56,155 roots, T  50.4, all classes: CE 2.4209 -> 2.3267 (-3.89%)
+sf  all   mg: 56,155 roots, T  50.4, positional : CE 2.4209 -> 2.3563 (-2.67%)
+sf  all   eg: 97,170 roots, T  59.2, all classes: CE 2.2775 -> 2.1939 (-3.67%)
+sf  all   eg: 97,170 roots, T  59.2, positional : CE 2.2775 -> 2.2450 (-1.43%)
+sf  quiet mg:  7,242 roots, T  47.5, all classes: CE 2.7746 -> 2.6968 (-2.80%)
+sf  quiet mg:  7,242 roots, T  47.5, positional : CE 2.7746 -> 2.7123 (-2.25%)
+sf  quiet eg: 30,384 roots, T  72.8, all classes: CE 2.5105 -> 2.4093 (-4.03%)
+sf  quiet eg: 30,384 roots, T  72.8, positional : CE 2.5105 -> 2.4741 (-1.45%)
+== logit-mcyb03
+sf  all   mg: 56,155 roots, T  50.4, all classes: CE 2.4174 -> 2.3248 (-3.83%)
+sf  all   mg: 56,155 roots, T  50.4, positional : CE 2.4174 -> 2.3541 (-2.62%)
+sf  all   eg: 97,170 roots, T  59.0, all classes: CE 2.2749 -> 2.1930 (-3.60%)
+sf  all   eg: 97,170 roots, T  59.0, positional : CE 2.2749 -> 2.2439 (-1.36%)
+sf  quiet mg:  7,242 roots, T  47.5, all classes: CE 2.7713 -> 2.6947 (-2.76%)
+sf  quiet mg:  7,242 roots, T  47.5, positional : CE 2.7713 -> 2.7102 (-2.21%)
+sf  quiet eg: 30,384 roots, T  71.9, all classes: CE 2.5082 -> 2.4090 (-3.95%)
+sf  quiet eg: 30,384 roots, T  71.9, positional : CE 2.5082 -> 2.4735 (-1.38%)
+== logit-evs03
+sf  all   mg: 56,155 roots, T  53.8, all classes: CE 2.3885 -> 2.3030 (-3.58%)
+sf  all   mg: 56,155 roots, T  53.8, positional : CE 2.3885 -> 2.3286 (-2.51%)
+sf  all   eg: 97,170 roots, T  57.9, all classes: CE 2.2521 -> 2.1788 (-3.26%)
+sf  all   eg: 97,170 roots, T  57.9, positional : CE 2.2521 -> 2.2224 (-1.32%)
+sf  quiet mg:  7,242 roots, T  49.6, all classes: CE 2.7421 -> 2.6693 (-2.66%)
+sf  quiet mg:  7,242 roots, T  49.6, positional : CE 2.7421 -> 2.6835 (-2.14%)
+sf  quiet eg: 30,384 roots, T  68.0, all classes: CE 2.4913 -> 2.3999 (-3.67%)
+sf  quiet eg: 30,384 roots, T  68.0, positional : CE 2.4913 -> 2.4571 (-1.37%)
