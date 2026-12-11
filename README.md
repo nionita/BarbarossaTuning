@@ -179,3 +179,6 @@ loss of `hv_fit.py`. Every script's docstring has the full example.
 9. Candidate eval terms in the move choice fit: `mcy_leaves.py features --feat-set <hv_feat set>` writes the leaves
    with the candidate columns (e.g. `feat-evscan`), `mcy_fit.py --feat feat-evscan` with the benchmark export of the
    same set (`--exclude` leaves out columns, as `hv_fit.py`).
+10. A new term on top of a candidate: `mcy_fit.py --start <candidate.cfg> --free <regex of the new columns>` keeps the
+   other weights at the candidate's values and fits only the new ones (safe checks on `mcysf-s1`:
+   `results/mcy/chks-sf-report.txt`; the start row keeps the compiled offsets, `mcy_judge_sets.py` refits them).

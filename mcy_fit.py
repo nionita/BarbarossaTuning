@@ -18,6 +18,10 @@ Inputs: --train / --val the benchmark export (as hv_fit.py, with --sources and -
 of the training roots (mcy_leaves.py prep, and features in <work>/feat); --mcy-val the work folder of the bsw roots
 (index.npz, feat/, texel.npz, texel-feat/).
 
+A new term on top of a candidate: --start <candidate.cfg> starts the weights there (columns the config lacks at their
+compiled value, new columns at 0), --free <regex> leaves only the matching weights free (the others stay at the start);
+all losses stay relative to the compiled eval, the start is reported as a row of its own.
+
 Example:
     python mcy_fit.py --train C:\\Learn\\Tune\\r100fit\\exp-train --val C:\\Learn\\Tune\\r100fit\\exp-val
         --sources '^(?:[ab]_)?(.+?)-(?:tr|va)-' --source-k --mcy-train C:\\Learn\\Tune\\mcy-data\\train
@@ -135,6 +139,16 @@ class Moves:
         return out
 
 
+def read_cfg(path: str) -> dict[str, float]:
+    """The weight lines of a config (mid.<name> = v, end.<name> = v; comments and other lines skipped)."""
+    out = {}
+    for line in open(path, encoding="utf-8"):
+        m = re.match(r"\s*((?:mid|end)\.\w+)\s*=\s*(-?\d+(?:\.\d+)?)\s*$", line)
+        if m:
+            out[m.group(1)] = float(m.group(2))
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--train", required=True)
@@ -152,6 +166,10 @@ def main() -> int:
                     " --feat-set)")
     ap.add_argument("--exclude", default="", help="regex: new feature columns (weight 0) to leave out, as hv_fit.py")
     ap.add_argument("--mcy-games", default="", help="K:i,j: train on the roots of the games with crc32 %% K in {i,j}")
+    ap.add_argument("--start", default="", help="config of the start weights (mid.<name> = v); columns it lacks start"
+                    " at their compiled value (new columns at 0); losses stay relative to the compiled eval")
+    ap.add_argument("--free", default="", help="regex: only the weights whose name (or <name>.mid / .end) matches are"
+                    " free, the others stay at the start (as hv_fit.py --free)")
     ap.add_argument("--lams", default="0,0.1,0.3,1,3,10")
     ap.add_argument("--maxiter", type=int, default=1000)
     ap.add_argument("--out", required=True)
@@ -221,7 +239,60 @@ def main() -> int:
     bounds = [(None, None)] * len(xfull)
     bounds[1] = (xfull[1], xfull[1])
     nh = prob.nh
+    wc = np.array([[w0[n][0], w0[n][1]] for n in names], dtype=np.float64)
+    dstart = np.zeros((nh, 2))
+    if a.start:
+        cfg = read_cfg(a.start)
+        for i, n in enumerate(names):
+            for ph, pn in ((0, "mid"), (1, "end")):
+                if f"{pn}.{n}" in cfg:
+                    dstart[i, ph] = cfg[f"{pn}.{n}"] - wc[i, ph]
+        xfull[2:2 + 2 * nh] = (dstart / prob.hscale).T.ravel()
+        unknown = sorted(set(k.split(".", 1)[1] for k in cfg) - set(names))
+        say(f"start: {a.start}: {int((dstart != 0).sum())} of {2 * nh} weights differ from the compiled"
+            + (f"; config names without a column (ignored): {', '.join(unknown)}" if unknown else ""))
+    if a.free:
+        hfree = np.array([[bool(re.fullmatch(a.free, n) or re.fullmatch(a.free, f"{n}.{pn}"))
+                           for pn in ("mid", "end")] for n in names])
+        if not hfree.any():
+            raise SystemExit(f"--free {a.free}: no weight matches")
+        for j, fr in enumerate(hfree.T.ravel()):
+            if not fr:
+                bounds[2 + j] = (xfull[2 + j], xfull[2 + j])
+        say(f"free weights: {int(hfree.sum())} of {2 * nh}: " + ", ".join(
+            f"{n}.{pn}" for i, n in enumerate(names) for ph, pn in ((0, "mid"), (1, "end")) if hfree[i, ph]))
+
+    def judge_row(lam: float, xx: np.ndarray, nit: int) -> tuple[dict, np.ndarray]:
+        xt = xx[:-1]
+        _, _, wh, _ = prob.split(xt)
+        whr = np.round(wc + wh) - wc        # the rounded change, as the config gives it
+        ltr = prob.loss(xt)
+        lsel, ltest = prob.on(sel).loss(xt), prob.on(test).loss(xt)
+        lmt = mt.loss_grad(wh, xx[-1])[0]
+        jv = mv.judge(whr)
+        tlr = float(tx.row_loss_e(tex_eval(whr)).mean())
+        r = {"lam": lam, "it": nit, "T": math.exp(xx[-1]),
+             "tex_train": 100 * (ltr / lt0 - 1), "tex_sel": 100 * (lsel / base_sel - 1),
+             "tex_test": 100 * (ltest / base_test - 1), "mcy_train": 100 * (lmt / lm0 - 1),
+             "bsw_tex": 100 * (tlr / tl0 - 1)}
+        for k, (c, g) in jv.items():
+            r[f"bsw_{k}"] = 100 * (c / jv0[k][0] - 1)
+            r[f"agree_{k}"] = 100 * g
+        return r, wh
+
+    def row_text(r: dict) -> str:
+        lab = "start" if r["lam"] < 0 else f"{r['lam']:g}"
+        return (f"{lab:>6} {r['tex_test']:+9.3f} {r['tex_sel']:+8.3f} {r['bsw_tex']:+8.3f} {r['mcy_train']:+8.3f}"
+                + "".join(f" {r[f'bsw_{k}']:+8.3f}" for k in jv0)
+                + "".join(f" {r[f'agree_{k}']:8.2f}" for k in jv0))
+
     rows = []
+    if a.start:
+        r, _ = judge_row(-1.0, xfull, 0)
+        rows.append(r)
+        say(f"start: Texel train {r['tex_train']:+.3f}% sel {r['tex_sel']:+.3f}% test {r['tex_test']:+.3f}%;"
+            f" move choice train {r['mcy_train']:+.3f}%; bsw Texel {r['bsw_tex']:+.3f}%, "
+            + ", ".join(f"{k} {r[f'bsw_{k}']:+.3f}% (agree {r[f'agree_{k}']:.2f}%)" for k in jv0))
     for lam in [float(s) for s in a.lams.split(",")]:
         def fun(xx: np.ndarray):
             xt = xx[:-1]
@@ -242,27 +313,12 @@ def main() -> int:
         res = minimize(fun, xfull, jac=True, method="L-BFGS-B", bounds=bounds,
                        options={"maxiter": a.maxiter, "maxfun": 2 * a.maxiter, "ftol": 1e-12, "gtol": 1e-9})
         xfull = res.x
-        xt = xfull[:-1]
-        _, _, wh, _ = prob.split(xt)
-        whr = np.round(np.array([[w0[n][0], w0[n][1]] for n in names]) + wh) - np.array(
-            [[w0[n][0], w0[n][1]] for n in names])        # the rounded change, as the config gives it
-        ltr = prob.loss(xt)
-        lsel, ltest = prob.on(sel).loss(xt), prob.on(test).loss(xt)
-        lmt = mt.loss_grad(wh, xfull[-1])[0]
-        jv = mv.judge(whr)
-        tlr = float(tx.row_loss_e(tex_eval(whr)).mean())
-        r = {"lam": lam, "it": res.nit, "T": math.exp(xfull[-1]),
-             "tex_train": 100 * (ltr / lt0 - 1), "tex_sel": 100 * (lsel / base_sel - 1),
-             "tex_test": 100 * (ltest / base_test - 1), "mcy_train": 100 * (lmt / lm0 - 1),
-             "bsw_tex": 100 * (tlr / tl0 - 1)}
-        for k, (c, g) in jv.items():
-            r[f"bsw_{k}"] = 100 * (c / jv0[k][0] - 1)
-            r[f"agree_{k}"] = 100 * g
+        r, wh = judge_row(lam, xfull, res.nit)
         rows.append(r)
         say(f"lam {lam:6.2f}: {res.nit:4d} it, T {r['T']:.1f}; Texel train {r['tex_train']:+.3f}%"
             f" sel {r['tex_sel']:+.3f}% test {r['tex_test']:+.3f}%; move choice train {r['mcy_train']:+.3f}%;"
             f" bsw Texel {r['bsw_tex']:+.3f}%, "
-            + ", ".join(f"{k} {r[f'bsw_{k}']:+.3f}% (agree {r[f'agree_{k}']:.2f}%)" for k in jv)
+            + ", ".join(f"{k} {r[f'bsw_{k}']:+.3f}% (agree {r[f'agree_{k}']:.2f}%)" for k in jv0)
             + f"  ({time.time() - tl:.0f}s)")
         tag = f"{lam:g}"
         np.save(os.path.join(a.out, f"mcy-lam{tag}-dw.npy"), wh)
@@ -272,17 +328,17 @@ def main() -> int:
             for ph, pname in ((0, "mid"), (1, "end")):
                 for i, n in enumerate(names):
                     fo.write(f"{pname}.{n} = {round(w0[n][ph] + wh[i, ph])}\n")
-        say("    weights (compiled -> fitted, changes of 8+ units or 25%+): " + ", ".join(
-            f"{n}.{pn} {w0[n][ph]} -> {w0[n][ph] + wh[i, ph]:.0f}"
+        ws = wc + dstart
+        say(f"    weights ({'start' if a.start else 'compiled'} -> fitted, changes of 8+ units or 25%+): " + ", ".join(
+            f"{n}.{pn} {ws[i, ph]:.0f} -> {wc[i, ph] + wh[i, ph]:.0f}"
             for i, n in enumerate(names) for ph, pn in ((0, "mid"), (1, "end"))
-            if abs(wh[i, ph]) >= max(8, 0.25 * abs(w0[n][ph]))))
+            if abs(wh[i, ph] - dstart[i, ph]) >= max(8, 0.25 * abs(ws[i, ph]))))
     say()
     say("Summary (changes in % of the compiled eval's loss; negative = better):")
     say(f"{'lam':>6} {'Tex test':>9} {'Tex sel':>8} {'bsw Tex':>8} {'MCY tr':>8}"
         + "".join(f" {'bsw ' + k:>8}" for k in jv0) + "".join(f" {'agr ' + k:>8}" for k in jv0))
     for r in rows:
-        say(f"{r['lam']:6g} {r['tex_test']:+9.3f} {r['tex_sel']:+8.3f} {r['bsw_tex']:+8.3f} {r['mcy_train']:+8.3f}"
-            + "".join(f" {r[f'bsw_{k}']:+8.3f}" for k in jv0) + "".join(f" {r[f'agree_{k}']:8.2f}" for k in jv0))
+        say(row_text(r))
     with open(os.path.join(a.out, "report.txt"), "w", newline="\n") as fo:
         fo.write("\n".join(lines) + "\n")
     return 0

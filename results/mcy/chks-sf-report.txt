@@ -1,0 +1,23 @@
+excluded columns: uo3, uo4, uo5, uoConn, cand3, cand4, cand5, pBehind, pDist, z0N, z1N, z0B, z1B, z0R, z1R, z0Q, z1Q, dirB, dirR, dirQ, dlB, dlR, dlQ, kpeAtt, kpeDef, kpeNear, pinK, pinQ, dbl, defd, defP, fPM, fPO, ptM, ptO, nfM, nfO, cQN, cQB, cPcs, cNP, cBP, cRP, cNPa, cBPa, iQvR, iQvRm, iQvRR, iQvmmm, iRvm, iRvmm, iRmvQ2
+new columns (weight 0): 11: chN, chB, chR, chQ, scN, scB, scR, scQ, scQc, scT, scM
+benchmark train 1,597,762, selection 270,180, test 277,751; move choice: train 153,325 roots (4,456,718 moves), validation 191,028 roots; bsw Texel 227,144 leaves (15s)
+compiled: Texel train 0.078852 sel 0.078341 test 0.078655; move choice train CE 2.3389 (T 54.6); bsw Texel 91.0292e-3; bsw sf CE 2.3648 agree 29.41%, t1 CE 2.1607 agree 37.13%, t3 CE 2.3257 agree 30.23%
+start: C:\Learn\Tune\hvar\cand\mcysf-s1.cfg: 67 of 102 weights differ from the compiled
+free weights: 22 of 102: chN.mid, chN.end, chB.mid, chB.end, chR.mid, chR.end, chQ.mid, chQ.end, scN.mid, scN.end, scB.mid, scB.end, scR.mid, scR.end, scQ.mid, scQ.end, scQc.mid, scQc.end, scT.mid, scT.end, scM.mid, scM.end
+start: Texel train +0.305% sel +0.325% test +0.376%; move choice train -0.579%; bsw Texel -0.025%, sf -0.568% (agree 29.76%), t1 -0.632% (agree 37.33%), t3 -0.668% (agree 30.63%)
+lam   0.00:   98 it, T 54.6; Texel train +0.202% sel +0.261% test +0.263%; move choice train -0.702%; bsw Texel -0.176%, sf -0.687% (agree 29.84%), t1 -0.738% (agree 37.38%), t3 -0.772% (agree 30.68%)  (34s)
+    weights (start -> fitted, changes of 8+ units or 25%+): chN.mid 0 -> 21, chN.end 0 -> 9, chB.mid 0 -> 35, chB.end 0 -> 34, chR.mid 0 -> 116, chR.end 0 -> -31, chQ.mid 0 -> 19, chQ.end 0 -> -23, scN.mid 0 -> 229, scN.end 0 -> -86, scB.mid 0 -> 107, scB.end 0 -> -63, scR.mid 0 -> 75, scQ.mid 0 -> 101, scQ.end 0 -> -94, scQc.mid 0 -> 201, scQc.end 0 -> -109, scT.mid 0 -> -75, scT.end 0 -> 30, scM.mid 0 -> -18, scM.end 0 -> 25
+lam   0.30:  103 it, T 53.2; Texel train +0.249% sel +0.309% test +0.311%; move choice train -1.070%; bsw Texel -0.163%, sf -1.038% (agree 30.18%), t1 -1.210% (agree 37.75%), t3 -1.134% (agree 31.04%)  (92s)
+    weights (start -> fitted, changes of 8+ units or 25%+): chN.mid 0 -> 26, chB.mid 0 -> 29, chB.end 0 -> 40, chR.mid 0 -> 100, chR.end 0 -> -18, chQ.mid 0 -> 16, chQ.end 0 -> -30, scN.mid 0 -> 163, scN.end 0 -> -89, scB.end 0 -> -65, scR.mid 0 -> 17, scR.end 0 -> -39, scQ.mid 0 -> 19, scQ.end 0 -> -79, scQc.mid 0 -> 204, scQc.end 0 -> -79, scT.mid 0 -> 22, scT.end 0 -> 25, scM.mid 0 -> 75, scM.end 0 -> 77
+lam   1.00:   99 it, T 52.9; Texel train +0.406% sel +0.477% test +0.461%; move choice train -1.346%; bsw Texel -0.076%, sf -1.297% (agree 30.37%), t1 -1.518% (agree 37.84%), t3 -1.348% (agree 31.26%)  (81s)
+    weights (start -> fitted, changes of 8+ units or 25%+): chN.mid 0 -> 34, chB.mid 0 -> 20, chB.end 0 -> 50, chR.mid 0 -> 80, chQ.mid 0 -> 13, chQ.end 0 -> -36, scN.mid 0 -> 122, scN.end 0 -> -98, scB.mid 0 -> -94, scB.end 0 -> -75, scR.mid 0 -> -14, scR.end 0 -> -97, scQ.mid 0 -> -58, scQ.end 0 -> -54, scQc.mid 0 -> 207, scQc.end 0 -> -44, scT.mid 0 -> 117, scT.end 0 -> 33, scM.mid 0 -> 162, scM.end 0 -> 131
+lam   3.00:   87 it, T 53.0; Texel train +0.634% sel +0.726% test +0.675%; move choice train -1.483%; bsw Texel +0.040%, sf -1.423% (agree 30.40%), t1 -1.622% (agree 37.83%), t3 -1.396% (agree 31.09%)  (83s)
+    weights (start -> fitted, changes of 8+ units or 25%+): chN.mid 0 -> 46, chB.mid 0 -> 11, chB.end 0 -> 63, chR.mid 0 -> 59, chR.end 0 -> 14, chQ.mid 0 -> 9, chQ.end 0 -> -37, scN.mid 0 -> 114, scN.end 0 -> -111, scB.mid 0 -> -172, scB.end 0 -> -93, scR.mid 0 -> -16, scR.end 0 -> -153, scQ.mid 0 -> -118, scQ.end 0 -> -23, scQc.mid 0 -> 214, scQc.end 0 -> -17, scT.mid 0 -> 192, scT.end 0 -> 51, scM.mid 0 -> 228, scM.end 0 -> 175
+
+Summary (changes in % of the compiled eval's loss; negative = better):
+   lam  Tex test  Tex sel  bsw Tex   MCY tr   bsw sf   bsw t1   bsw t3   agr sf   agr t1   agr t3
+ start    +0.376   +0.325   -0.025   -0.579   -0.568   -0.632   -0.668    29.76    37.33    30.63
+     0    +0.263   +0.261   -0.176   -0.702   -0.687   -0.738   -0.772    29.84    37.38    30.68
+   0.3    +0.311   +0.309   -0.163   -1.070   -1.038   -1.210   -1.134    30.18    37.75    31.04
+     1    +0.461   +0.477   -0.076   -1.346   -1.297   -1.518   -1.348    30.37    37.84    31.26
+     3    +0.675   +0.726   +0.040   -1.483   -1.423   -1.622   -1.396    30.40    37.83    31.09
