@@ -1,0 +1,41 @@
+Safe checks term (Barbarossa branch chks, finding 76): which features carry it (2026-12-11)
+
+Fits as mcy-data/chks-sf (mcy_fit.py --start mcysf-s1.cfg, Stockfish teacher, lam 1, the 80 HCE weights fixed at
+mcysf-s1, the named chks weights free, the others fixed at 0); halves: --mcy-games 2:0 / 2:1 (half the roots by game).
+Data: C:\Learn\Tune\mcy-data\chks-halves, chks-drop (scripts run_chks_halves.sh, run_chks_drop.sh, run_chks_red.sh).
+Held out, beyond mcysf-s1 (% of the compiled eval's loss; negative = better): bsw move choice sf, t1, t3; bsw Texel;
+benchmark Texel test.
+
+Form               sf     t1     t3     bswTex TexTest
+all 11 (chks-s1)   -0.729 -0.886 -0.680 -0.051 +0.085
+half 0             -0.735 -0.893 -0.679 -0.057 +0.098
+half 1             -0.720 -0.875 -0.678 -0.064 +0.074
+without chN        -0.723 -0.889 -0.677 -0.052 +0.080
+without chB        -0.720 -0.886 -0.674 -0.043 +0.081
+without chR        -0.723 -0.892 -0.685 -0.011 +0.118
+without chQ        -0.722 -0.871 -0.672 -0.039 +0.079
+without scN        -0.724 -0.882 -0.676 -0.048 +0.084
+without scB        -0.721 -0.871 -0.669 -0.065 +0.084
+without scR        -0.708 -0.856 -0.657 -0.062 +0.080
+without scQ        -0.724 -0.884 -0.678 -0.058 +0.084
+without scQc       -0.724 -0.880 -0.678 -0.057 +0.084
+without scT        -0.711 -0.861 -0.650 -0.057 +0.079
+without scM        -0.324 -0.335 -0.345 -0.129 -0.028
+without ch (4)     -0.704 -0.880 -0.668 +0.034 +0.103
+only sc (6)        -0.700 -0.877 -0.667 +0.040 +0.105
+only scM, scT      -0.666 -0.849 -0.640 +0.117 +0.081
+only scM           -0.648 -0.827 -0.609 +0.118 +0.072
+
+Values at lam 1 (mid / end):
+halves: chN 31 37 / 3 -5, chB 16 25 / 56 45, chR 80 80 / -5 0, chQ 18 9 / -40 -32, scN 123 122 / -112 -85,
+  scB -130 -57 / -77 -73, scR -9 -18 / -111 -82, scQ -61 -55 / -64 -45, scQc 166 248 / -17 -71, scT 103 129 / 47 19,
+  scM 179 146 / 132 130
+only sc: scN 167 / -103, scB -74 / -19, scR 65 / -103, scQ -35 / -104, scT 112 / 34, scM 160 / 132
+only scM, scT: scT 104 / -42, scM 143 / 120
+only scM: scM 205 / 95
+
+Reading: the halves agree (every feature has a stable value in at least one phase), but the features are redundant:
+without any one of the ten differences the held-out move choice loses at most 0.03, without the four plain check
+square counts 0.025. The mover's own safe check squares (scM, not a difference) carry the term: without it the gain
+falls to -0.32 / -0.34 / -0.35; alone (2 values) it keeps 89 / 93 / 90% of the move-choice gain, at a worse bsw Texel
+(+0.12 against -0.05). It needs only the side to move's check squares and the defender's attack map.
