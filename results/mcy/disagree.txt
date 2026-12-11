@@ -1,0 +1,25 @@
+shift lam 1 minus lam 0 (engine units): RMS, then correlations
+  own            RMS  28.9
+  own-h0         RMS  29.3
+  own-h1         RMS  29.0
+  rnd            RMS   0.0
+  sf             RMS  12.3
+  sf-h0          RMS  13.6
+  sf-h1          RMS  12.1
+                       own    own-h0    own-h1       rnd        sf     sf-h0     sf-h1
+  own               +1.000    +0.992    +0.993    +0.258    +0.718    +0.700    +0.681
+  own-h0            +0.992    +1.000    +0.971    +0.260    +0.706    +0.682    +0.677
+  own-h1            +0.993    +0.971    +1.000    +0.255    +0.719    +0.709    +0.673
+  rnd               +0.258    +0.260    +0.255    +1.000    +0.372    +0.411    +0.300
+  sf                +0.718    +0.706    +0.719    +0.372    +1.000    +0.964    +0.958
+  sf-h0             +0.700    +0.682    +0.709    +0.411    +0.964    +1.000    +0.849
+  sf-h1             +0.681    +0.677    +0.673    +0.300    +0.958    +0.849    +1.000
+== own
+lam   0.00:  118 it, T 42.9; Texel train -0.351% sel -0.282% test -0.083%; move choice train +0.173%; bsw Texel -0.781%, sf -0.101% (agree 29.34%), t1 +0.094% (agree 36.84%), t3 -0.165% (agree 30.23%)  (31s)
+lam   1.00:   82 it, T 43.9; Texel train +0.007% sel +0.034% test +0.092%; move choice train -0.746%; bsw Texel -0.750%, sf -0.434% (agree 29.31%), t1 -0.572% (agree 36.85%), t3 -0.690% (agree 30.27%)  (47s)
+== sf
+lam   0.00:  118 it, T 80.7; Texel train -0.351% sel -0.282% test -0.083%; move choice train -0.079%; bsw Texel -0.781%, sf -0.101% (agree 29.34%), t1 +0.094% (agree 36.84%), t3 -0.165% (agree 30.23%)  (31s)
+lam   1.00:  105 it, T 80.5; Texel train -0.238% sel -0.147% test +0.069%; move choice train -0.326%; bsw Texel -0.932%, sf -0.475% (agree 29.49%), t1 -0.272% (agree 36.92%), t3 -0.625% (agree 30.41%)  (65s)
+== rnd
+lam   0.00:  118 it, T 2999.9; Texel train -0.351% sel -0.282% test -0.083%; move choice train -0.001%; bsw Texel -0.781%, sf -0.101% (agree 29.34%), t1 +0.094% (agree 36.84%), t3 -0.165% (agree 30.23%)  (50s)
+lam   1.00:   45 it, T 88021856028.9; Texel train -0.351% sel -0.282% test -0.083%; move choice train -2.224%; bsw Texel -0.781%, sf -0.101% (agree 29.34%), t1 +0.094% (agree 36.84%), t3 -0.165% (agree 30.23%)  (48s)
