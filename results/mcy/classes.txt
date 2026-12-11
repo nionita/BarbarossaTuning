@@ -1,0 +1,232 @@
+index.npz: 153,325 roots, T 40.4
+class                                                teacher f   eval e  f / e      z   moves/root
+check                                                   10.05%    5.88%   1.71  +58.1    1.14
+new threat (attacks higher or undefended)               18.97%   15.27%   1.24  +44.1    4.73
+capture                                                 17.59%   14.74%   1.19  +43.3    1.84
+forward                                                 55.73%   51.27%   1.09  +40.8   15.29
+centralizing                                            25.71%   22.25%   1.16  +36.3    6.38
+piece toward enemy king                                 29.82%   26.51%   1.12  +33.2    9.13
+development (N, B from the back rank, mg)                2.01%    1.23%   1.64  +26.7    0.35
+knight                                                  12.31%   10.55%   1.17  +26.6    3.50
+moves into attack (to-square attacked, not defended)     6.42%    5.15%   1.25  +24.7    6.29
+rook to half-open file                                   3.89%    2.92%   1.33  +21.8    0.69
+castling                                                 0.68%    0.33%   2.04  +21.3    0.03
+king toward center eg                                    4.52%    3.53%   1.28  +21.3    0.46
+pawn                                                    17.38%   15.89%   1.09  +18.2    4.32
+evasion (piece attacked by lower or undefended)         11.61%   11.00%   1.06  +17.3    1.46
+king toward pawns eg                                     2.90%    2.32%   1.25  +16.5    0.23
+passed pawn push                                         2.66%    2.20%   1.21  +12.8    0.32
+rook to 7th                                              3.92%    3.41%   1.15  +12.2    0.71
+rook to open file                                        7.21%    6.53%   1.10  +11.9    1.48
+pawn push, other                                         5.63%    5.17%   1.09   +8.7    1.77
+pawn to 6th/7th                                          1.55%    1.39%   1.12   +5.7    0.21
+bishop                                                  15.96%   15.67%   1.02   +4.0    4.72
+pawn storm (enemy king's wing)                           1.54%    1.51%   1.02   +1.0    0.42
+queen                                                   13.59%   13.91%   0.98   -5.1    5.25
+promotion                                                0.12%    0.18%   0.67   -8.6    0.05
+shelter pawn push (own king's wing)                      3.53%    4.11%   0.86  -13.3    1.76
+rook                                                    27.48%   29.02%   0.95  -17.9    8.16
+sideways                                                22.14%   24.07%   0.92  -20.8    7.09
+king                                                    13.28%   14.96%   0.89  -22.7    3.12
+decentralizing                                          18.79%   21.24%   0.88  -29.0    7.45
+king move mg (not castling)                              0.95%    1.65%   0.58  -30.3    0.76
+backward                                                21.45%   24.32%   0.88  -31.3    6.66
+piece away from enemy king                              17.59%   20.43%   0.86  -34.4    6.02
+king away from center eg                                 2.77%    4.46%   0.62  -42.6    0.96
+quiet                                                   73.62%   80.29%   0.92  -72.9   26.29
+
+index-sf.npz: 153,325 roots, T 54.6
+class                                                teacher f   eval e  f / e      z   moves/root
+capture                                                 17.76%   13.11%   1.35  +66.4    1.84
+check                                                    9.28%    5.42%   1.71  +56.8    1.14
+new threat (attacks higher or undefended)               18.88%   14.19%   1.33  +54.9    4.73
+forward                                                 55.68%   49.96%   1.11  +50.8   15.29
+moves into attack (to-square attacked, not defended)     7.53%    5.06%   1.49  +42.0    6.29
+piece toward enemy king                                 28.74%   25.34%   1.13  +33.8    9.13
+knight                                                  12.57%   10.32%   1.22  +32.8    3.50
+pawn                                                    18.71%   15.90%   1.18  +31.8    4.32
+centralizing                                            24.21%   21.22%   1.14  +31.4    6.38
+king toward pawns eg                                     2.94%    2.16%   1.36  +21.5    0.23
+development (N, B from the back rank, mg)                1.72%    1.13%   1.52  +20.9    0.35
+king toward center eg                                    4.35%    3.37%   1.29  +20.6    0.46
+passed pawn push                                         2.63%    2.03%   1.30  +16.1    0.32
+evasion (piece attacked by lower or undefended)         11.47%   10.94%   1.05  +14.4    1.46
+rook to half-open file                                   3.39%    2.81%   1.21  +13.9    0.69
+pawn push, other                                         6.11%    5.33%   1.15  +13.8    1.77
+castling                                                 0.42%    0.24%   1.76  +12.8    0.03
+pawn to 6th/7th                                          1.57%    1.28%   1.23  +10.0    0.21
+pawn storm (enemy king's wing)                           1.84%    1.55%   1.19   +8.9    0.42
+rook to 7th                                              3.54%    3.25%   1.09   +7.1    0.71
+rook to open file                                        6.90%    6.50%   1.06   +7.0    1.48
+bishop                                                  15.58%   15.59%   1.00   -0.1    4.72
+shelter pawn push (own king's wing)                      4.25%    4.45%   0.95   -4.1    1.76
+promotion                                                0.13%    0.20%   0.68   -8.0    0.05
+queen                                                   12.89%   13.86%   0.93  -15.5    5.25
+decentralizing                                          19.80%   21.90%   0.90  -23.7    7.45
+king                                                    13.44%   15.24%   0.88  -23.8    3.12
+rook                                                    26.81%   29.09%   0.92  -25.5    8.16
+backward                                                22.65%   25.28%   0.90  -27.4    6.66
+sideways                                                21.25%   24.53%   0.87  -34.9    7.09
+piece away from enemy king                              18.18%   21.25%   0.86  -35.7    6.02
+king away from center eg                                 3.20%    4.75%   0.67  -36.2    0.96
+king move mg (not castling)                              0.89%    1.79%   0.50  -39.1    0.76
+quiet                                                   74.24%   82.26%   0.90  -88.7   26.29
+
+index.npz (quiet PV): 37,626 roots, T 38.5
+class                                                teacher f   eval e  f / e      z   moves/root
+check                                                   12.83%    5.37%   2.39  +44.7    1.33
+centralizing                                            23.19%   19.04%   1.22  +21.1    4.94
+king toward center eg                                    6.89%    4.97%   1.39  +16.7    0.63
+piece toward enemy king                                 24.48%   21.38%   1.14  +15.5    6.98
+king toward pawns eg                                     3.81%    2.68%   1.42  +13.6    0.29
+development (N, B from the back rank, mg)                1.44%    0.77%   1.86  +13.4    0.19
+evasion (piece attacked by lower or undefended)          9.12%    8.51%   1.07  +12.2    1.05
+rook to half-open file                                   3.45%    2.44%   1.42  +11.8    0.52
+castling                                                 0.64%    0.29%   2.20  +11.3    0.02
+knight                                                   8.22%    7.10%   1.16  +10.0    2.15
+new threat (attacks higher or undefended)               10.16%    8.80%   1.15   +9.7    3.16
+forward                                                 45.10%   43.00%   1.05   +9.2   11.25
+rook to open file                                       11.45%   10.30%   1.11   +8.2    2.05
+rook to 7th                                              5.01%    4.34%   1.16   +7.0    0.85
+passed pawn push                                         2.89%    2.43%   1.19   +5.8    0.34
+bishop                                                  18.35%   17.90%   1.03   +3.2    4.07
+queen                                                   11.43%   11.26%   1.01   +1.5    3.96
+pawn push, other                                         3.71%    3.61%   1.03   +1.2    1.06
+sideways                                                26.72%   26.66%   1.00   +0.3    6.31
+pawn to 6th/7th                                          1.23%    1.27%   0.97   -0.7    0.19
+pawn                                                    10.04%   10.17%   0.99   -0.9    2.74
+rook                                                    32.12%   32.39%   0.99   -1.5    7.63
+pawn storm (enemy king's wing)                           1.24%    1.40%   0.89   -3.0    0.33
+shelter pawn push (own king's wing)                      2.81%    3.18%   0.88   -4.7    1.10
+king move mg (not castling)                              0.78%    1.07%   0.73   -6.9    0.41
+promotion                                                0.07%    0.17%   0.45   -7.3    0.06
+king                                                    19.83%   21.18%   0.94   -7.4    3.60
+backward                                                27.53%   30.04%   0.92  -12.1    6.58
+piece away from enemy king                              20.65%   24.09%   0.86  -18.9    5.36
+decentralizing                                          19.79%   23.28%   0.85  -19.4    6.32
+king away from center eg                                 4.60%    7.46%   0.62  -28.0    1.39
+moves into attack (to-square attacked, not defended)     0.52%    1.94%   0.27  -29.7    5.22
+capture                                                  0.08%    1.64%   0.05  -34.0    1.01
+quiet                                                   87.05%   92.98%   0.94  -34.0   21.94
+
+index-sf.npz (quiet PV): 37,626 roots, T 64.5
+class                                                teacher f   eval e  f / e      z   moves/root
+check                                                   11.78%    4.97%   2.37  +42.3    1.33
+new threat (attacks higher or undefended)               10.69%    7.86%   1.36  +19.6    3.16
+king toward center eg                                    6.85%    4.62%   1.48  +18.1    0.63
+king toward pawns eg                                     3.89%    2.41%   1.62  +17.2    0.29
+forward                                                 45.68%   41.75%   1.09  +16.5   11.25
+centralizing                                            20.62%   17.90%   1.15  +14.2    4.94
+knight                                                   8.55%    7.02%   1.22  +13.1    2.15
+pawn                                                    12.34%   10.33%   1.19  +12.9    2.74
+piece toward enemy king                                 22.70%   20.30%   1.12  +12.1    6.98
+passed pawn push                                         3.00%    2.12%   1.41  +10.6    0.34
+development (N, B from the back rank, mg)                1.12%    0.66%   1.70   +9.8    0.19
+pawn push, other                                         4.52%    3.72%   1.21   +8.1    1.06
+rook to half-open file                                   2.92%    2.25%   1.30   +8.1    0.52
+evasion (piece attacked by lower or undefended)          8.79%    8.36%   1.05   +8.1    1.05
+castling                                                 0.37%    0.16%   2.27   +7.6    0.02
+pawn storm (enemy king's wing)                           1.76%    1.42%   1.24   +5.3    0.33
+pawn to 6th/7th                                          1.39%    1.11%   1.25   +4.9    0.19
+moves into attack (to-square attacked, not defended)     2.92%    2.51%   1.16   +4.7    5.22
+capture                                                  1.65%    1.38%   1.20   +4.0    1.01
+rook to open file                                       10.51%   10.13%   1.04   +2.8    2.05
+rook to 7th                                              4.33%    4.12%   1.05   +2.2    0.85
+shelter pawn push (own king's wing)                      3.60%    3.52%   1.02   +0.9    1.10
+queen                                                   10.67%   11.17%   0.96   -4.6    3.96
+promotion                                                0.14%    0.21%   0.64   -4.7    0.06
+king                                                    20.49%   21.43%   0.96   -4.9    3.60
+bishop                                                  17.02%   17.81%   0.96   -5.2    4.07
+rook                                                    30.93%   32.23%   0.96   -7.1    7.63
+backward                                                29.18%   31.23%   0.93   -9.4    6.58
+sideways                                                24.77%   26.86%   0.92  -10.4    6.31
+king move mg (not castling)                              0.69%    1.18%   0.58  -11.8    0.41
+decentralizing                                          21.35%   24.16%   0.88  -14.9    6.32
+piece away from enemy king                              21.22%   24.96%   0.85  -19.9    5.36
+king away from center eg                                 5.46%    8.02%   0.68  -22.7    1.39
+quiet                                                   86.72%   93.60%   0.93  -40.1   21.94
+
+own all   mg: 56,155 roots, T  35.0, all classes: CE 2.2011 -> 2.1266 (-3.38%)
+own all   mg: 56,155 roots, T  35.0, positional : CE 2.2011 -> 2.1434 (-2.62%)
+own all   eg: 97,170 roots, T  44.9, all classes: CE 2.1518 -> 2.0615 (-4.20%)
+own all   eg: 97,170 roots, T  44.9, positional : CE 2.1518 -> 2.1155 (-1.69%)
+own quiet mg:  7,242 roots, T  25.7, all classes: CE 2.3953 -> 2.2704 (-5.21%)
+own quiet mg:  7,242 roots, T  25.7, positional : CE 2.3953 -> 2.3425 (-2.20%)
+own quiet eg: 30,384 roots, T  45.9, all classes: CE 2.4006 -> 2.2502 (-6.27%)
+own quiet eg: 30,384 roots, T  45.9, positional : CE 2.4006 -> 2.3545 (-1.92%)
+sf  all   mg: 56,155 roots, T  48.7, all classes: CE 2.4329 -> 2.3312 (-4.18%)
+sf  all   mg: 56,155 roots, T  48.7, positional : CE 2.4329 -> 2.3631 (-2.87%)
+sf  all   eg: 97,170 roots, T  59.6, all classes: CE 2.2806 -> 2.1935 (-3.82%)
+sf  all   eg: 97,170 roots, T  59.6, positional : CE 2.2806 -> 2.2468 (-1.48%)
+sf  quiet mg:  7,242 roots, T  45.7, all classes: CE 2.7827 -> 2.6994 (-2.99%)
+sf  quiet mg:  7,242 roots, T  45.7, positional : CE 2.7827 -> 2.7163 (-2.38%)
+sf  quiet eg: 30,384 roots, T  73.7, all classes: CE 2.5120 -> 2.4081 (-4.14%)
+sf  quiet eg: 30,384 roots, T  73.7, positional : CE 2.5120 -> 2.4748 (-1.48%)
+
+move class bonus the teacher's choices ask for, cp at the leaf (z), roots: all; reference: bishop, sideways, quiet moves
+class                                                       own mg        own eg         sf mg         sf eg
+capture                                               +12.7 (+11.9)  +33.6 (+31.0)  +35.3 (+27.6)  +54.5 (+42.8)
+check                                                 +11.0 ( +5.2)  +57.8 (+82.2)  +20.5 ( +7.9)  +67.1 (+75.1)
+promotion                                            -236.5 ( -2.6)  -73.7 (-10.3) -232.6 ( -1.9)  -99.1 (-12.7)
+castling                                              +39.8 (+33.5)  +57.6 ( +8.5)  +45.7 (+23.0)  +60.4 ( +6.1)
+pawn                                                  +21.0 (+13.3)  +19.4 (+11.0)  +23.8 (+11.7)  +27.0 (+12.5)
+knight                                                +11.2 (+15.7)   +8.6 ( +8.7)  +16.0 (+17.1)  +20.3 (+16.1)
+rook                                                  -12.1 (-13.2)  -11.6 (-14.1)  -17.3 (-14.4)   -6.5 ( -6.1)
+queen                                                  +1.0 ( +1.4)   +0.1 ( +0.1)   -7.0 ( -7.1)   +6.7 ( +4.4)
+king                                                  +14.9 (+19.2)   -5.8 ( -5.5)  +11.9 ( +8.1)   +3.8 ( +2.8)
+forward                                               +10.1 (+10.1)   +3.0 ( +4.6)  +12.5 ( +9.3)   +6.1 ( +7.3)
+backward                                               +9.1 ( +7.9)   +0.2 ( +0.3)  +16.0 (+10.4)   +6.5 ( +7.6)
+piece toward enemy king                                -0.3 ( -0.3)   -2.2 ( -3.5)   +1.6 ( +1.2)   -0.2 ( -0.3)
+piece away from enemy king                             -1.2 ( -1.0)   -4.5 ( -6.9)   -6.0 ( -3.9)   -6.5 ( -7.6)
+centralizing                                           +6.3 ( +8.7)   +8.1 (+13.3)   +8.4 ( +8.5)   +8.2 (+10.4)
+decentralizing                                         -6.8 ( -8.0)   -9.5 (-15.0)   -5.7 ( -5.1)   -6.9 ( -8.4)
+development (N, B from the back rank, mg)             +23.0 (+22.2)                +23.9 (+16.6)              
+rook to open file                                     +41.9 (+34.4)  +10.4 (+12.3)  +61.0 (+38.0)  +12.7 (+11.5)
+rook to half-open file                                +40.1 (+36.7)  +24.4 (+22.6)  +44.4 (+28.3)  +27.8 (+19.5)
+rook to 7th                                           +12.8 ( +4.0)   +6.3 ( +7.0)  +14.6 ( +3.4)   +3.5 ( +2.9)
+passed pawn push                                       -6.6 ( -2.2)   +9.0 ( +5.1)   -4.2 ( -1.1)  +16.5 ( +7.5)
+pawn to 6th/7th                                        +8.2 ( +2.8)   -3.1 ( -1.6)   +3.3 ( +0.9)   +3.6 ( +1.5)
+shelter pawn push (own king's wing)                   -23.0 (-16.1)  -25.1 (-14.3)  -21.8 (-12.0)  -16.3 ( -7.7)
+pawn storm (enemy king's wing)                        -13.7 ( -6.6)  -20.9 (-11.4)   +4.4 ( +1.7)  -16.3 ( -7.2)
+pawn push, other                                      -10.3 ( -7.5)  -15.8 ( -8.9)   -4.2 ( -2.4)  -13.4 ( -6.2)
+king move mg (not castling)                           -25.0 (-29.4)                -33.9 (-21.7)              
+king toward center eg                                               +20.0 (+22.0)                +22.4 (+18.6)
+king away from center eg                                            -20.3 (-19.8)                -24.1 (-18.7)
+king toward pawns eg                                                +19.1 (+17.5)                +29.7 (+21.6)
+evasion (piece attacked by lower or undefended)       +32.1 (+22.3)  +27.5 (+16.4)  +41.3 (+24.1)  +28.0 (+13.9)
+new threat (attacks higher or undefended)             +13.9 (+24.2)  +17.9 (+30.7)  +22.8 (+30.8)  +25.9 (+35.6)
+moves into attack (to-square attacked, not defended)   +0.9 ( +0.9)  -18.7 (-16.0)   +1.3 ( +1.0)  -10.1 ( -7.7)
+
+move class bonus the teacher's choices ask for, cp at the leaf (z), roots: quiet (quiet PV); reference: bishop, sideways, quiet moves
+class                                                       own mg        own eg         sf mg         sf eg
+capture                                              -287.7 ( -7.5) -262.1 ( -8.0)   +2.0 ( +0.3)   -0.2 ( -0.0)
+check                                                  +7.2 ( +0.8)  +71.5 (+66.1)  +23.6 ( +2.4) +102.6 (+62.2)
+promotion                                            -135.5 (-25.6) -161.0 ( -2.6) -403.3 (-49.5) -129.4 ( -7.8)
+castling                                              +20.5 ( +9.3)  +52.4 ( +3.9)  +39.3 (+10.5)  +84.9 ( +3.6)
+pawn                                                  +28.4 ( +1.1)  +18.1 ( +3.4)  +21.8 ( +2.2)  +55.1 ( +8.0)
+knight                                                 +7.6 ( +5.1)   +6.4 ( +3.4)  +18.3 ( +7.7)  +22.5 ( +7.6)
+rook                                                   -3.9 ( -2.3)  -16.0 (-11.1)  -14.5 ( -4.9)   -4.8 ( -2.1)
+queen                                                  +3.7 ( +2.6)   -4.8 ( -2.2)   -7.2 ( -3.0)   +6.2 ( +1.9)
+king                                                  +10.6 ( +6.7)   -5.1 ( -3.0)  +13.2 ( +5.3)  +13.1 ( +4.8)
+forward                                                +4.3 ( +2.4)   +1.8 ( +1.7)  +10.5 ( +3.2)   +8.1 ( +4.7)
+backward                                               +8.2 ( +4.1)   -1.9 ( -1.7)  +17.9 ( +5.3)   +8.6 ( +5.0)
+piece toward enemy king                                +0.1 ( +0.1)   +0.5 ( +0.5)   -1.8 ( -0.5)   +1.6 ( +1.0)
+piece away from enemy king                             +3.5 ( +1.6)   -3.9 ( -3.6)   -6.4 ( -1.8)   -4.5 ( -2.6)
+centralizing                                           +5.9 ( +4.1)   +9.8 ( +9.8)  +13.4 ( +5.4)  +10.0 ( +6.2)
+decentralizing                                         -7.4 ( -4.6)  -12.3 (-11.7)   -6.1 ( -2.2)   -8.2 ( -4.9)
+development (N, B from the back rank, mg)             +18.9 ( +9.8)                +20.2 ( +6.0)              
+rook to open file                                     +23.9 (+10.8)  +11.1 ( +7.9)  +53.8 (+14.0)  +15.6 ( +7.1)
+rook to half-open file                                +27.3 (+15.0)  +25.3 (+12.1)  +40.9 (+11.6)  +36.4 (+10.6)
+rook to 7th                                            -9.9 ( -1.1)   +5.5 ( +3.8)  +10.8 ( +0.8)   -0.4 ( -0.2)
+passed pawn push                                      -14.3 ( -0.6)  +16.1 ( +3.4)   +3.9 ( +0.3)  +16.1 ( +2.7)
+pawn to 6th/7th                                        -3.5 ( -0.5)  -14.2 ( -3.5)   -6.0 ( -0.6)   -9.8 ( -1.8)
+shelter pawn push (own king's wing)                   -22.3 ( -0.9)  -31.7 ( -6.2)  -16.0 ( -1.6)  -40.0 ( -6.0)
+pawn storm (enemy king's wing)                        -24.7 ( -1.0)  -33.5 ( -6.9)   +2.2 ( +0.2)  -38.2 ( -6.2)
+pawn push, other                                      -17.4 ( -0.7)  -22.6 ( -4.1)   +1.6 ( +0.2)  -38.0 ( -5.4)
+king move mg (not castling)                            -9.9 ( -6.4)                -26.0 (-10.3)              
+king toward center eg                                               +19.1 (+13.4)                +29.9 (+12.8)
+king away from center eg                                            -23.7 (-15.0)                -33.3 (-13.7)
+king toward pawns eg                                                +27.7 (+15.2)                +48.7 (+17.4)
+evasion (piece attacked by lower or undefended)       +36.0 ( +8.7)  +40.6 (+11.5)  +55.8 (+10.1)  +39.6 ( +8.3)
+new threat (attacks higher or undefended)              +3.4 ( +2.6)  +17.8 (+14.5)  +21.3 (+10.4)  +35.0 (+19.4)
+moves into attack (to-square attacked, not defended)  -26.4 ( -4.2)  -66.2 (-16.3)   -2.3 ( -0.6)  -19.9 ( -6.2)

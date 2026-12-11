@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import math
 import os
+import re
 import sys
 import time
 import zlib
@@ -48,12 +49,15 @@ OPT_SCALE = 100.0
 class Moves:
     """The moves of a set of roots, their leaves as linear functions of the weight changes."""
 
-    def __init__(self, work: str, names: list[str], games: str = "", index: str = "index.npz"):
-        """games "K:i,j,..": only the roots of the games with crc32(game) % K in {i, j, ..} (whole games)."""
+    def __init__(self, work: str, names: list[str], games: str = "", index: str = "index.npz", feat: str = "feat"):
+        """games "K:i,j,..": only the roots of the games with crc32(game) % K in {i, j, ..} (whole games); feat: the
+        folder of features.npz in work (its columns may be more than names: the ones of names are taken)."""
         ix = np.load(os.path.join(work, index))
-        F = np.load(os.path.join(work, "feat", "features.npz"))
-        if [str(x) for x in F["names"]] != names:
-            raise ValueError(f"{work}: feature columns differ from the benchmark")
+        F = np.load(os.path.join(work, feat, "features.npz"))
+        fnames = [str(x) for x in F["names"]]
+        if not set(names) <= set(fnames):
+            raise ValueError(f"{work}/{feat}: feature columns {sorted(set(names) - set(fnames))} missing")
+        cols = [fnames.index(n) for n in names]
         r_keep = np.ones(len(ix["r_kind"]), bool)
         if games:
             k, parts = games.split(":")
@@ -74,7 +78,8 @@ class Moves:
         self.v0 = F["v0"][rows] * sign
         self.am = F["dmid"][rows] * sign
         self.ae = F["dend"][rows] * sign
-        self.feats = F["feats"][rows]
+        self.feats = np.ascontiguousarray(F["feats"][rows][:, cols]) if cols != list(range(len(fnames))) \
+            else F["feats"][rows]
         self.starts = np.flatnonzero(np.r_[True, self.m_root[1:] != self.m_root[:-1]])
         self.tpos = np.flatnonzero(ix["m_teach"][m_keep])
         assert len(self.starts) == self.n and len(self.tpos) == self.n
@@ -142,6 +147,10 @@ def main() -> int:
     ap.add_argument("--mcy-index", default="index.npz", help="index file of --mcy-train (index-sf.npz: Stockfish's"
                     " moves as the teacher, mcy_sf_teacher.py)")
     ap.add_argument("--mcy-val-index", default="index.npz", help="index file of --mcy-val (with kind sf: also judged)")
+    ap.add_argument("--feat", default="feat", help="folder of the leaf features in the mcy work folders (the bsw Texel"
+                    " leaves: texel-<feat>), e.g. feat-evscan with candidate features (mcy_leaves.py features"
+                    " --feat-set)")
+    ap.add_argument("--exclude", default="", help="regex: new feature columns (weight 0) to leave out, as hv_fit.py")
     ap.add_argument("--mcy-games", default="", help="K:i,j: train on the roots of the games with crc32 %% K in {i,j}")
     ap.add_argument("--lams", default="0,0.1,0.3,1,3,10")
     ap.add_argument("--maxiter", type=int, default=1000)
@@ -161,12 +170,23 @@ def main() -> int:
     h = len(vfiles) // 2
     sel = hd.load(vfiles[:h], a.max_score, source_re=sre, sources=train.sources)
     test = hd.load(vfiles[h:], a.max_score, source_re=sre, sources=train.sources)
-    names = train.names
     w0 = hd.read_weights(os.path.dirname(train.files[0]))
-    mt = Moves(a.mcy_train, names, a.mcy_games, a.mcy_index)
-    mv = Moves(a.mcy_val, names, index=a.mcy_val_index)
+    if a.exclude:
+        gone = [n for n in train.names if re.fullmatch(a.exclude, n)]
+        if not gone or any(w0[n] != (0, 0) for n in gone):
+            raise SystemExit(f"--exclude {a.exclude}: no column, or not only new columns (weight 0): {gone}")
+        train, sel, test = (hf.drop_features(d, gone, w0) for d in (train, sel, test))
+        say(f"excluded columns: {', '.join(gone)}")
+    names = train.names
+    new = [n for n in names if w0[n] == (0, 0)]
+    if new:
+        say(f"new columns (weight 0): {len(new)}: {', '.join(new)}")
+    mt = Moves(a.mcy_train, names, a.mcy_games, a.mcy_index, a.feat)
+    mv = Moves(a.mcy_val, names, index=a.mcy_val_index, feat=a.feat)
     tx = mcy_texel.Texel(a.mcy_val)
-    TF = dict(np.load(os.path.join(a.mcy_val, "texel-feat", "features.npz")))
+    TF = dict(np.load(os.path.join(a.mcy_val, "texel-" + a.feat, "features.npz")))
+    tfn = [str(x) for x in TF["names"]]
+    TF["feats"] = np.ascontiguousarray(TF["feats"][:, [tfn.index(n) for n in names]])
     say(f"benchmark train {train.n:,}, selection {sel.n:,}, test {test.n:,}; move choice: train {mt.n:,} roots"
         f" ({len(mt.m_root):,} moves), validation {mv.n:,} roots; bsw Texel {len(tx.res):,} leaves"
         f" ({time.time() - t0:.0f}s)")

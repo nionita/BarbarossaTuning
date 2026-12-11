@@ -173,3 +173,9 @@ loss of `hv_fit.py`. Every script's docstring has the full example.
    held-out numbers of derived weight sets: `mcy_judge_sets.py`; learning curve: `mcy_lc_compare.py`.
 7. Stockfish as the teacher: `mcy_sf_teacher.py run` (best move at a node limit), then `teach` (`--mode replace` for
    the fit, `--mode add` for the yardstick next to t1 and t3).
+8. Where the eval misjudges the teacher's moves: `mcy_classes.py classify` (move classes of every move from the root),
+   `report` (teacher share against the eval's share per class), `logit` (one bonus per class fitted next to the eval,
+   in cp at the leaf, per teacher, phase and root set: classes the eval lacks).
+9. Candidate eval terms in the move choice fit: `mcy_leaves.py features --feat-set <hv_feat set>` writes the leaves
+   with the candidate columns (e.g. `feat-evscan`), `mcy_fit.py --feat feat-evscan` with the benchmark export of the
+   same set (`--exclude` leaves out columns, as `hv_fit.py`).

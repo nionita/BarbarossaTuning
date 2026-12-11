@@ -242,7 +242,7 @@ FIXED = ["fen", "score", "result", "eval", "phase", "scale", "m50", "dmid", "den
          "eflat", "eend", "special", "spscore", "sknow"]
 
 
-def export_features(set_dir: str, out_dir: str, exe: str, cfg: str, workers: int) -> int:
+def export_features(set_dir: str, out_dir: str, exe: str, cfg: str, workers: int, feat_set: str = "") -> int:
     """TuneSGD -X of the *-filt.csv files in set_dir/c1, c2, ... with one build (and config), keeping what a fit of the
     HCE weights needs: out_dir/features.npz with the value the engine uses (v0: spscore where a special eval applies,
     else eval), dmid, dend (0 where a special eval applies: its value does not depend on the weights), the feature
@@ -264,11 +264,28 @@ def export_features(set_dir: str, out_dir: str, exe: str, cfg: str, workers: int
         if p.returncode:
             print(f"TuneSGD failed: {err.decode(errors='replace')[-800:]}", file=sys.stderr)
             return 1
+    src_of = {d: os.path.join(tmp, d) for d in subs}
+    if feat_set:        # candidate features appended by hv_feat.py (BarbarossaTuning), weights.csv extended at 0
+        here = os.path.dirname(os.path.abspath(__file__))
+        running = []
+        for d in subs:      # one chunk file per folder: one process per folder, up to workers at a time
+            while len([p for p in running if p.poll() is None]) >= workers:
+                time.sleep(0.5)
+            running.append(subprocess.Popen([sys.executable, os.path.join(here, "hv_feat.py"), "--set", feat_set,
+                                             "--src", src_of[d], "--out", src_of[d] + "-x", "--workers", "1"],
+                                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE))
+            src_of[d] += "-x"
+        for p in running:
+            _, err = p.communicate()
+            if p.returncode:
+                print(f"hv_feat failed: {err.decode(errors='replace')[-800:]}", file=sys.stderr)
+                return 1
+        print(f"candidate features ({feat_set}) appended, {time.time() - t0:.0f} s", flush=True)
     v0, dmid, dend, feats = [], [], [], []
     names = None
     for d in subs:
         for f in files[d]:
-            x = pd.read_csv(os.path.join(tmp, d, f[:-4] + "-exp.csv"), engine="pyarrow")
+            x = pd.read_csv(os.path.join(src_of[d], f[:-4] + "-exp.csv"), engine="pyarrow")
             nm = [c for c in x.columns if c not in FIXED]
             if names is None:
                 names = nm
@@ -283,7 +300,7 @@ def export_features(set_dir: str, out_dir: str, exe: str, cfg: str, workers: int
             dmid.append(np.where(sp, 0.0, x["dmid"].to_numpy(np.float64)))
             dend.append(np.where(sp, 0.0, x["dend"].to_numpy(np.float64)))
             feats.append(x[names].to_numpy(np.float32))
-    shutil.copy(os.path.join(tmp, subs[0], "weights.csv"), os.path.join(out_dir, "weights.csv"))
+    shutil.copy(os.path.join(src_of[subs[0]], "weights.csv"), os.path.join(out_dir, "weights.csv"))
     np.savez(os.path.join(out_dir, "features.npz"), v0=np.concatenate(v0), dmid=np.concatenate(dmid),
              dend=np.concatenate(dend), feats=np.concatenate(feats), names=np.array(names))
     shutil.rmtree(tmp, ignore_errors=True)
@@ -320,9 +337,10 @@ def main() -> int:
     f.add_argument("--exe", required=True)
     f.add_argument("--config", default="")
     f.add_argument("--workers", type=int, default=4)
+    f.add_argument("--feat-set", default="", help="hv_feat.py set of candidate features to append (e.g. evscan)")
     a = ap.parse_args()
     if a.cmd == "features":
-        return export_features(a.set, a.out, a.exe, a.config, a.workers)
+        return export_features(a.set, a.out, a.exe, a.config, a.workers, a.feat_set)
     return prep(a) if a.cmd == "prep" else export(a)
 
 
