@@ -74,6 +74,9 @@ def main():
         "sf shift 0.3": L(sfd, "0.3") - F0,
         "sf shift 1": L(sfd, "1") - F0,
         "F0 + sf 0.3": L(sfd, "0.3"),
+        "dis sf shift 1": L(r"C:\Learn\Tune\mcy-data\dis\sf", "1") - F0,
+        "quiet own shift 1": L(r"C:\Learn\Tune\mcy-data\quiet\own", "1") - F0,
+        "quiet sf shift 1": L(r"C:\Learn\Tune\mcy-data\quiet\sf", "1") - F0,
     }
     base = None
     print(f"{'set':<28}{'Tex sel':>9}{'Tex test':>9}{'bsw Tex':>9}" + "".join(f"{k:>8}" for k in ("sf", "t1", "t3"))

@@ -1,0 +1,22 @@
+shift lam 1 minus lam 0 (engine units): RMS, then correlations
+  own            RMS  24.1
+  own-h0         RMS  23.2
+  own-h1         RMS  25.9
+  sf             RMS  14.1
+  sf-h0          RMS  14.3
+  sf-h1          RMS  14.6
+                       own    own-h0    own-h1        sf     sf-h0     sf-h1
+  own               +1.000    +0.960    +0.980    +0.856    +0.818    +0.841
+  own-h0            +0.960    +1.000    +0.887    +0.798    +0.800    +0.756
+  own-h1            +0.980    +0.887    +1.000    +0.861    +0.797    +0.865
+  sf                +0.856    +0.798    +0.861    +1.000    +0.963    +0.976
+  sf-h0             +0.818    +0.800    +0.797    +0.963    +1.000    +0.882
+  sf-h1             +0.841    +0.756    +0.865    +0.976    +0.882    +1.000
+== own
+lam   0.00:  118 it, T 38.5; Texel train -0.351% sel -0.282% test -0.083%; move choice train +0.169%; bsw Texel -0.781%, sf -0.101% (agree 29.34%), t1 +0.094% (agree 36.84%), t3 -0.165% (agree 30.23%)  (31s)
+lam   0.30:   85 it, T 39.3; Texel train -0.293% sel -0.241% test -0.066%; move choice train -0.258%; bsw Texel -0.939%, sf -0.228% (agree 29.27%), t1 -0.151% (agree 36.90%), t3 -0.374% (agree 30.21%)  (42s)
+lam   1.00:   89 it, T 39.7; Texel train +0.058% sel +0.100% test +0.200%; move choice train -0.831%; bsw Texel -0.704%, sf -0.406% (agree 29.19%), t1 -0.557% (agree 36.86%), t3 -0.605% (agree 30.15%)  (49s)
+== sf
+lam   0.00:  118 it, T 64.5; Texel train -0.351% sel -0.282% test -0.083%; move choice train -0.027%; bsw Texel -0.781%, sf -0.101% (agree 29.34%), t1 +0.094% (agree 36.84%), t3 -0.165% (agree 30.23%)  (40s)
+lam   0.30:   81 it, T 64.9; Texel train -0.336% sel -0.268% test -0.067%; move choice train -0.134%; bsw Texel -0.973%, sf -0.236% (agree 29.35%), t1 -0.073% (agree 36.89%), t3 -0.376% (agree 30.27%)  (29s)
+lam   1.00:   91 it, T 65.1; Texel train -0.211% sel -0.136% test +0.056%; move choice train -0.332%; bsw Texel -0.970%, sf -0.422% (agree 29.30%), t1 -0.330% (agree 36.76%), t3 -0.587% (agree 30.19%)  (42s)
