@@ -117,3 +117,7 @@ Reading of the reduction:
   fitted on top of chksm-s1; its cross-teacher gain (t1 -0.86, t3 -1.32) is at least that of the safe checks term
   beyond mcysf-s1 (t1 -0.89, t3 -0.68, +11.6 at 10k nodes); Texel test +0.06, selection +0.15, bsw Texel -0.81 against
   the start with refitted offsets. pass stays a later refinement of the passed pawn term.
+
+Note 2026-12-12 (the user): ewKingThreat is not about the king attack or king safety: it counts the enemy
+non-pawn pieces next to the own king that no pawn defends (kingPlace). The remark under katt above ("ewKingThreat
+already moved in mcysf-s1") rests on the wrong reading; it was only an expectation, the fits do not depend on it.
