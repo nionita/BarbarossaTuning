@@ -98,6 +98,11 @@ Feature sets (--set):
   mcyb       cast, kact and ract in one pass (fitted in the move-choice fit: mcy_fit.py --feat, --exclude)
   scr        chks, katt, pass, ptan, kstan and threat in one pass: the move-choice screen of the sets that were
              judged only by the Texel loss, on top of chksm-s1 (which needs the chks column scM)
+  kthr       a split of ewKingThreat (kingPlace: enemy non-pawn pieces next to the own king that no pawn defends,
+             mover minus other): per king K (M = the mover's, O = the other's) the enemy non-pawn pieces next to
+             K by case U (no defender), D (defended only by pieces, the owner's king counts), P (defended by a
+             pawn): aggregates kt<K><case> (queens counted) and per type kt<K><case><N|B|R> (no queen: next to
+             the king it gives check); ewKingThreat = ktMU + ktMD - ktOU - ktOD (--check ewKingThreat)
 
 --check NAME recomputes a compiled feature column in Python and compares it with the export (e.g. ewPassPawnLev
 with the compiled epPass* parameters): a check that the harness sees the positions as the engine does.
@@ -1190,6 +1195,28 @@ def scr_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int
         f.update(g)
     return f, 0
 
+KTHR_AGG = [f"kt{k}{c}" for k in "MO" for c in "UDP"]
+KTHR_TYPES = ((chess.KNIGHT, "N"), (chess.BISHOP, "B"), (chess.ROOK, "R"))
+KTHR_NAMES = KTHR_AGG + [f"kt{k}{c}{t}" for k in "MO" for c in "UDP" for _, t in KTHR_TYPES]
+
+
+def kthr_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """The split of ewKingThreat (see the docstring); check value: the engine's ewKingThreat column."""
+    f = dict.fromkeys(KTHR_NAMES, 0)
+    tsym = {pt: t for pt, t in KTHR_TYPES}
+    for c, k in ((board.turn, "M"), (not board.turn, "O")):
+        e = not c
+        near = chess.BB_KING_ATTACKS[board.king(c)] & board.occupied_co[e] & ~board.pawns & ~board.kings
+        epawns = board.pawns & board.occupied_co[e]
+        for sq in bits(near):
+            dmask = board.attackers_mask(e, sq)
+            case = "P" if dmask & epawns else ("D" if dmask else "U")
+            f[f"kt{k}{case}"] += 1
+            pt = board.piece_type_at(sq)
+            if pt in tsym:
+                f[f"kt{k}{case}{tsym[pt]}"] += 1
+    return f, f["ktMU"] + f["ktMD"] - f["ktOU"] - f["ktOD"]
+
 
 SETS = {"pass": (PASS_NAMES, pass_features), "imb": (IMB_NAMES, imb_features), "katt": (KATT_NAMES, katt_features),
         "ptan": (TAN_NAMES, ptan_features), "kstan": (KS_NAMES, kstan_features),
@@ -1205,6 +1232,7 @@ SETS.update({"cast": (CAST_NAMES, cast_features), "kact": (KACT_NAMES, kact_feat
              "ract": (RACT_NAMES, ract_features)})
 SETS["mcyb"] = ([n for s in MCYB_PARTS for n in SETS[s][0]], mcyb_features)
 SETS["scr"] = ([n for s in SCR_PARTS for n in SETS[s][0]], scr_features)
+SETS["kthr"] = (KTHR_NAMES, kthr_features)
 
 
 def set_ep(spec: str) -> None:

@@ -1,0 +1,70 @@
+Move-choice screen of a split of ewKingThreat (2026-12-12, the user's go; idea in the register block "Move-choice
+yardstick"). Written before the features and before any fit.
+
+The term (Eval/Core.hs kingPlace): enemy non-pawn pieces next to the own king that no enemy pawn defends, mover minus
+other; compiled -170 / 268, in mcysf-s1 and chksm-s1 -24 / 199. Two cases share its weight: no defender at all (the
+king can take; for the mover's pieces the en-prise hanging term counts them too) and defended by a piece (the king
+cannot take; in the middle game an attacker next to the king). Pieces defended by a pawn are left out.
+
+Set kthr (hv_feat.py): per king K (M = the mover's king, O = the other's) the enemy non-pawn pieces on the squares next
+to K, by case: U = no defender, D = defended only by pieces (the owner's king counts), P = defended by a pawn.
+  aggregates  ktMU ktMD ktMP ktOU ktOD ktOP (queens counted, they never occur at a leaf: next to the king = check)
+  per type    kt<K><case><N|B|R> (18; no queen columns)
+ewKingThreat = ktMU + ktMD - ktOU - ktOD (checked against the engine's column).
+
+Fits: mcy_fit.py as in finding 77 (Stockfish teacher, Texel + lam x move choice, lams 0 / 0.3 / 1, start chksm-s1,
+only the named columns free from 0, the 80 HCE weights and scM fixed; reported beyond the chksm-s1 start row):
+  kt-free  control: only ewKingThreat free (it is in the span of every variant below)
+  r4       ewKingThreat at 0 (fixed), ktMU ktMD ktOU ktOD free: the pure split
+  r6       ewKingThreat at 0, the six aggregates free: the split + the pawn-supported pieces
+  r18      ewKingThreat at 0, the 18 per-type columns free
+
+Expectations at lam 1, beyond chksm-s1 (bsw t1 / t3; Texel test):
+  kt-free  0 .. -0.03 (the weight was already fitted with the move choice in mcysf-s1)
+  r4       -0.02 .. -0.10 (the two cases get their own weights; the undefended case is rare at leaves)
+  r6       -0.05 .. -0.15 (the pawn-supported attacker next to the king is new information)
+  r18      -0.05 .. -0.20 (knights next to the king differ from bishops and rooks; rooks only diagonally)
+  Texel test about 0 for all (the term's Texel drop cost +0.02%).
+
+Rule (fixed now):
+- The best variant with t1 and t3 each -0.05% or better beyond chksm-s1 (and better than kt-free by -0.03 or more on
+  both) replaces ewKingThreat in the Haskell candidate: it is added to the j5 joint fit (j5 + it, ewKingThreat at 0),
+  and the mcj5 branch gets the columns (cheap: the king attack and pawn attack maps exist) before the 10k match.
+- Otherwise: recorded, ewKingThreat stays as it is.
+The cross-teacher points so far: -0.3 .. -0.4 gave no Elo twice, -0.6 and more won three times (findings 75 b, 75 d,
+75, 76, 76 b); a single small set is judged here for its part in the joint candidate, not for a match of its own.
+
+# Results (2026-12-12; mcy-data/scripts/run_kthr_feat.sh, run_kthr_fits.sh, kthr_summary.py; fits in mcy-data/kthr)
+fit         lam  Tex test   Tex sel   bsw Tex    MCY tr    bsw sf    bsw t1    bsw t3   (beyond chksm-s1; Texel test / sel beyond base)
+kt-free       0    -0.015    +0.001    -0.031    +0.011    +0.021    +0.040    +0.031
+kt-free     0.3    -0.014    -0.003    -0.023    -0.006    +0.013    +0.026    +0.021
+kt-free       1    -0.011    -0.005    -0.027    -0.012    +0.006    +0.011    +0.012
+r18         kt0    +0.027    +0.020    -0.022    -0.001    +0.008    +0.004    +0.022
+r18           0    -0.029    -0.010    -0.037    +0.031    +0.049    +0.075    +0.060
+r18         0.3    -0.030    -0.008    -0.042    -0.012    +0.018    +0.030    +0.022
+r18           1    -0.019    +0.005    -0.022    -0.040    -0.007    -0.003    -0.003
+r4            0    -0.023    -0.003    -0.036    +0.024    +0.038    +0.064    +0.043
+r4          0.3    -0.020    -0.002    -0.035    -0.006    +0.018    +0.034    +0.022
+r4            1    -0.010    +0.004    -0.028    -0.023    -0.001    +0.010    +0.005
+r6            0    -0.031    -0.008    -0.042    +0.025    +0.040    +0.066    +0.040
+r6          0.3    -0.027    -0.008    -0.041    -0.006    +0.019    +0.037    +0.018
+r6            1    -0.015    -0.002    -0.036    -0.024    +0.000    +0.014    +0.000
+(kt0: the start with ewKingThreat at 0 before any fit; its Texel test / sel are not corrected for the offsets.)
+
+Weights at lam 1 (mid / end; M = enemy pieces next to the mover's king, O = the mover's pieces next to the other
+king; U undefended, D defended by a piece, P defended by a pawn): kt-free ewKingThreat -182 / 201 (start -24 / 199);
+r6 ktMU -59 / 405, ktMD -209 / 216, ktMP -262 / 45, ktOU 2 / -169, ktOD 305 / -192, ktOP 195 / -62.
+
+Reading:
+- No variant passes the rule: at lam 1 beyond chksm-s1 t1 / t3 are -0.003 / -0.003 (r18), +0.014 / 0.000 (r6),
+  +0.010 / +0.005 (r4), +0.011 / +0.012 (kt-free); Texel test -0.01 .. -0.02. ewKingThreat stays as it is.
+- Removing the term without a refit (kt0) moves the held-out losses by as little (t1 +0.004, t3 +0.022, Texel test
+  +0.03): on these leaves the term is too rare to be measured, by Texel or by the move choice (all its cases
+  together on about 1 .. 4% of the leaves).
+- The split has a clear shape: in the middle game an enemy piece next to the own king is worse when it is defended
+  (by a piece -209, by a pawn -262, undefended -59; the attacker), and the own piece next to the enemy king is good
+  when defended (+305, +195); in the end game the piece next to a king is a target for its owner (the mover's king
+  next to an enemy piece +405 undefended, +216 defended). The one weight of the engine mixes these, but the mix
+  costs nothing measurable here.
+- The Elo lost when the term was removed once (the user) is not explained by these measures: the term may matter
+  in the search (the eval of interior nodes, pruning margins) rather than at the leaves, or that loss was noise.
