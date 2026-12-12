@@ -1,0 +1,119 @@
+# Move-choice screen of the feature sets judged only by the Texel loss, on top of chksm-s1 (2026-12-11/12)
+
+Move-choice screen of the built feature sets on top of chksm-s1 (2026-12-11, the user's go after 76).
+Written before the leaf features and before any fit.
+
+Setup: mcy_fit.py, Stockfish teacher (index-sf.npz), Texel + lam x move choice, lams 0 / 0.3 / 1, start =
+chks-drop/only-scM/mcy-lam1.cfg (= chksm-s1.cfg in column names: mcysf-s1 + scM 205 / 95), only the set's columns
+free from 0, the 80 HCE weights and scM fixed. Reported: change of the held-out losses against the start row (bsw sf,
+t1, t3 move choice; bsw Texel; benchmark Texel test), in % of the compiled eval's loss; the candidate lam is 1 (as
+chks-s1 and chksm-s1). Sets: pstr, pind, fork, zmob (leaves: feat-evscan, exp-evscan); katt, pass, ptan (end only,
+t_*.end free: the passed pawn constants act through ewPassPawnLev end), kstan (mid only: through ewKingSafe mid),
+threat (new combined set scr = chks + katt + pass + ptan + kstan + threat, leaves feat-scr, exp-scr).
+
+Expectations at lam 1, beyond chksm-s1 (bsw sf; t1 and t3 about the same; Texel test):
+- pstr  -0.10 .. -0.25   (74 b at lam 0.3 against the weights-only fit: -0.16)        Texel test -0.02 .. +0.05
+- pind  -0.10 .. -0.25   (74 b: -0.16; pins of the king may share some signal with scM) Texel test about 0
+- fork  -0.10 .. -0.25   (74 b: -0.15)                                                 Texel test about 0
+- zmob  -0.05 .. -0.20   (74 b: -0.11)                                                 Texel test -0.05 .. +0.02
+- katt  -0.05 .. -0.25   (kaChk, kaChkQ overlap scM; ewKingThreat already moved in mcysf-s1) Texel about 0
+- pass  -0.05 .. -0.20   (quiet end game pawn moves gap +55 cp, but passers are rare at the leaves) Texel -0.05 .. +0.05
+- ptan  0 .. -0.05       (constants at their Texel optimum, 46; end only)
+- kstan 0 .. -0.10       (47; mid only)
+- threat -0.05 .. -0.20  (classes new threat +23, evasion +41 cp; much of it is search knowledge)
+- all sets that pass, together: -0.4 .. -0.8 (74 b: the evscan sets added up).
+
+Rule (fixed now):
+- A set enters the joint fit if bsw t1 and t3 are each -0.05% or better beyond the start at lam 1.
+- The joint fit (lam 1): t1 and t3 each -0.40% or better beyond chksm-s1 -> drop-one fits, then a candidate for
+  10k nodes against chksm-s1 (prediction in the register first); -0.20 .. -0.40 -> drop-one fits and the best reduced
+  form, decided then; above -0.20 -> recorded, no match. The cross-teacher points so far: -0.37 gave -2.0 at 10k,
+  -0.63 gave +8.2, -0.68 .. -0.89 (beyond mcysf-s1) gave +11.6.
+
+# Results (mcy-data/scr, scripts mcy-data/scripts/run_scr_*.sh, scr_summary.py): change beyond the start (chksm-s1),
+# in % of the compiled eval's loss, negative = better; Texel test / sel beyond the start with refitted offsets (base)
+set        lam  Tex test   Tex sel   bsw Tex    MCY tr    bsw sf    bsw t1    bsw t3   (Texel test / sel beyond base)
+base         0    +0.000    +0.000    +0.000    +0.000    +0.000    +0.000    +0.000
+ev4          0    -0.214    -0.167    -0.679    -0.319    -0.342    -0.184    -0.429
+ev4        0.3    -0.158    -0.114    -0.783    -0.606    -0.618    -0.464    -0.745
+ev4          1    +0.052    +0.112    -0.888    -0.915    -0.935    -0.734    -1.088
+fork         0    -0.011    -0.003    -0.030    -0.051    -0.047    -0.020    -0.038
+fork       0.3    +0.003    +0.011    -0.028    -0.136    -0.109    -0.090    -0.084
+fork         1    +0.045    +0.058    -0.012    -0.201    -0.164    -0.140    -0.112
+j6           0    -0.354    -0.288    -0.829    -0.387    -0.400    -0.207    -0.493
+j6         0.3    -0.279    -0.215    -0.940    -0.824    -0.832    -0.663    -1.054
+j6           1    +0.030    +0.112    -1.014    -1.299    -1.314    -1.100    -1.649
+katt         0    -0.144    -0.260    -0.463    +0.165    +0.200    +0.415    +0.258
+katt       0.3    -0.137    -0.235    -0.454    +0.015    +0.047    +0.218    +0.080
+katt         1    -0.070    -0.132    -0.400    -0.141    -0.114    +0.025    -0.092
+kstan        0    -0.051    -0.036    -0.126    +0.063    +0.080    +0.162    +0.080
+kstan      0.3    -0.042    -0.036    -0.123    +0.010    +0.029    +0.079    +0.020
+kstan        1    -0.012    -0.010    -0.092    -0.041    -0.022    -0.011    -0.039
+pass         0    -0.155    -0.156    -0.162    -0.026    -0.026    +0.014    -0.014
+pass       0.3    -0.155    -0.150    -0.162    -0.106    -0.082    -0.050    -0.083
+pass         1    -0.121    -0.105    -0.136    -0.184    -0.151    -0.120    -0.171
+pind         0    -0.104    -0.084    -0.239    -0.103    -0.111    -0.071    -0.162
+pind       0.3    -0.094    -0.077    -0.242    -0.173    -0.178    -0.129    -0.236
+pind         1    -0.054    -0.036    -0.234    -0.239    -0.253    -0.182    -0.313
+pstr         0    -0.031    -0.031    -0.177    -0.055    -0.068    -0.019    -0.062
+pstr       0.3    -0.015    -0.007    -0.221    -0.129    -0.130    -0.085    -0.144
+pstr         1    +0.057    +0.081    -0.279    -0.217    -0.220    -0.171    -0.261
+ptan         0    -0.036    -0.062    +0.023    -0.009    -0.007    -0.013    +0.014
+ptan       0.3    -0.036    -0.058    +0.034    -0.036    -0.016    -0.025    +0.007
+ptan         1    -0.034    -0.049    +0.026    -0.046    -0.025    -0.038    +0.000
+threat       0    -0.017    -0.012    -0.028    +0.025    +0.035    +0.040    +0.065
+threat     0.3    -0.012    -0.004    -0.018    -0.053    -0.042    -0.050    -0.079
+threat       1    +0.015    +0.031    +0.004    -0.111    -0.106    -0.118    -0.200
+zmob         0    -0.091    -0.081    -0.288    -0.077    -0.078    -0.037    -0.115
+zmob       0.3    -0.083    -0.076    -0.334    -0.155    -0.149    -0.112    -0.209
+zmob         1    -0.045    -0.034    -0.390    -0.230    -0.231    -0.185    -0.315
+
+Reading (2026-12-12):
+- By the rule (t1 and t3 each -0.05% or better at lam 1) six sets pass: pstr, pind, fork, zmob, pass, threat; three
+  fail: katt (t1 +0.03; at lam 0 the Texel loss likes it, test -0.14, bsw Texel -0.46, while the move choice gets
+  worse, t1 +0.42: the king attack is a Texel term, the opposite of the safe checks), ptan and kstan (the hidden
+  passed pawn and king attack constants are at their optimum for the move choice too, as for Texel in 46 and 47).
+- The singles lie inside their expected ranges (zmob a little better). The sets add up to more than the singles: ev4
+  (pstr, pind, fork, zmob) sf -0.94 against -0.86 summed, j6 (all six) sf -1.31 against -1.12; j6 beyond the expected
+  -0.4 .. -0.8. At lam 1 j6 t1 -1.10, t3 -1.65: more than the safe checks term beyond mcysf-s1 (t1 -0.89, t3 -0.68,
+  +11.6 at 10k nodes). At lam 0.3 j6 is better on both losses (Texel test -0.28, sel -0.22, bsw Texel -0.94; t1 -0.66,
+  t3 -1.05); at lam 1 the Texel test is neutral (+0.03).
+- Rare features take extreme weights in j6 at lam 1: z0Q (queen without a safe square) mid -3013 / end +8580, dlQ
+  +504 / -1702, pBase7.mid 1066, pConn7.mid 1252, pWeak7.end 769. By the rule (j6 t1 and t3 below -0.40): drop-one fits
+  (mcy-data/scripts/run_scr_reduce.sh: j6 without the queen low-mobility features, two halves by game, j6 without each
+  set), then a candidate for 10k nodes, its prediction in the register first.
+
+# Reduction (2026-12-12, lam 1, the same table form; mcy-data/scripts/run_scr_reduce.sh and the nested fits j3 .. j5pbwc)
+set        lam  Tex test   Tex sel   bsw Tex    MCY tr    bsw sf    bsw t1    bsw t3   (Texel test / sel beyond base)
+j3           1    -0.017    +0.040    -0.789    -0.659    -0.703    -0.538    -0.883
+j4           1    +0.000    +0.073    -0.787    -0.780    -0.836    -0.683    -1.135
+j5           1    +0.061    +0.153    -0.811    -1.029    -1.057    -0.860    -1.322
+j5pb         1    +0.079    +0.143    -0.880    -1.064    -1.099    -0.893    -1.399
+j5pbwc       1    +0.054    +0.137    -0.954    -1.095    -1.126    -0.920    -1.420
+j6-h0        1    +0.026    +0.093    -1.015    -1.280    -1.299    -1.089    -1.632
+j6-h1        1    +0.045    +0.143    -1.002    -1.347    -1.320    -1.098    -1.651
+j6-no-fork    1    -0.041    +0.029    -0.994    -1.049    -1.092    -0.922    -1.464
+j6-no-pass    1    +0.082    +0.152    -0.880    -1.057    -1.083    -0.889    -1.361
+j6-no-pind    1    +0.081    +0.132    -0.763    -1.004    -0.991    -0.871    -1.234
+j6-no-pstr    1    -0.126    -0.045    -0.709    -0.999    -0.994    -0.809    -1.246
+j6-no-threat    1    -0.004    +0.068    -1.014    -1.150    -1.156    -0.934    -1.359
+j6-no-zmob    1    +0.011    +0.110    -0.667    -1.047    -1.047    -0.867    -1.274
+j6-noq       1    +0.012    +0.114    -0.944    -1.275    -1.291    -1.072    -1.615
+
+Reading of the reduction:
+- j6 without the queen low-mobility features (z0Q, z1Q, dirQ, dlQ: the wild weights of ev4 and j6) keeps the gain (t1
+  -1.07, t3 -1.62 against -1.10, -1.65): they are dropped. Two halves by game (move choice on half the roots each, Texel
+  on all) reach the gain of the full fit (t1 -1.09 / -1.10, t3 -1.63 / -1.65); the new weights correlate 0.95 between
+  the halves (without the queen features); pass has 29 of its 87 weights unclear (sign or size differ), the other sets
+  2 .. 6 each.
+- Drop-one (cost in t1 / t3 against j6): pstr +0.29 / +0.40, pind +0.23 / +0.42, zmob +0.23 / +0.38, pass +0.21 /
+  +0.29, threat +0.17 / +0.29, fork +0.18 / +0.19. Every set carries a part; the costs sum to more than the joint gain
+  (the sets complement each other).
+- Nested forms without pass: pstr + pind + zmob (24 features) t1 -0.54, t3 -0.88; + threat (30) -0.68, -1.14; + fork
+  (j5, 36) -0.86, -1.32, keeping about 80% of j6 at 45% of its features; the five passed pawn base values (pBase3..7,
+  the middle game values that carry the largest j6 weights) add only -0.03 / -0.08, with pWeak and pConn -0.06 / -0.10:
+  the gain of pass is spread over its 44 features (advance, free path, king distances).
+- Candidate for the engine: j5, the five sets pstr, pind, zmob (without the queen four), threat, fork, 36 features,
+  fitted on top of chksm-s1; its cross-teacher gain (t1 -0.86, t3 -1.32) is at least that of the safe checks term
+  beyond mcysf-s1 (t1 -0.89, t3 -0.68, +11.6 at 10k nodes); Texel test +0.06, selection +0.15, bsw Texel -0.81 against
+  the start with refitted offsets. pass stays a later refinement of the passed pawn term.

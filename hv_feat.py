@@ -96,6 +96,8 @@ Feature sets (--set):
   kact       king activity in all phases: centre, nearest pawn, nearest enemy (weak) pawn, pawns near the king
   ract       rook activity: open file (on top of ewRookHOpen), 7th rank, doubled, beyond the own half
   mcyb       cast, kact and ract in one pass (fitted in the move-choice fit: mcy_fit.py --feat, --exclude)
+  scr        chks, katt, pass, ptan, kstan and threat in one pass: the move-choice screen of the sets that were
+             judged only by the Texel loss, on top of chksm-s1 (which needs the chks column scM)
 
 --check NAME recomputes a compiled feature column in Python and compares it with the export (e.g. ewPassPawnLev
 with the compiled epPass* parameters): a check that the harness sees the positions as the engine does.
@@ -1177,6 +1179,18 @@ def evscan_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, 
     return f, 0
 
 
+SCR_PARTS = ("chks", "katt", "pass", "ptan", "kstan", "threat")
+
+
+def scr_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """The sets of the move-choice screen (scr) in one pass."""
+    f = {}
+    for s in SCR_PARTS:
+        g, _ = SETS[s][1](board, phase, False)
+        f.update(g)
+    return f, 0
+
+
 SETS = {"pass": (PASS_NAMES, pass_features), "imb": (IMB_NAMES, imb_features), "katt": (KATT_NAMES, katt_features),
         "ptan": (TAN_NAMES, ptan_features), "kstan": (KS_NAMES, kstan_features),
         "comb": (COMB_NAMES, comb_features), "storm": (STORM_NAMES, storm_features),
@@ -1190,6 +1204,7 @@ SETS["evscan"] = ([n for s in EVSCAN_PARTS for n in SETS[s][0]], evscan_features
 SETS.update({"cast": (CAST_NAMES, cast_features), "kact": (KACT_NAMES, kact_features),
              "ract": (RACT_NAMES, ract_features)})
 SETS["mcyb"] = ([n for s in MCYB_PARTS for n in SETS[s][0]], mcyb_features)
+SETS["scr"] = ([n for s in SCR_PARTS for n in SETS[s][0]], scr_features)
 
 
 def set_ep(spec: str) -> None:

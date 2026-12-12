@@ -74,6 +74,8 @@ def main():
         "own shift 1": L(own, "1") - F0,
         "sf shift 0.3": L(sfd, "0.3") - F0,
         "sf shift 1": L(sfd, "1") - F0,
+        "sf shift 3": L(sfd, "3") - F0,
+        "sf shift 10": L(sfd, "10") - F0,
         "F0 + sf 0.3": L(sfd, "0.3"),
         "dis sf shift 1": L(r"C:\Learn\Tune\mcy-data\dis\sf", "1") - F0,
         "quiet own shift 1": L(r"C:\Learn\Tune\mcy-data\quiet\own", "1") - F0,
