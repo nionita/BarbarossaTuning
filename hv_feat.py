@@ -92,6 +92,27 @@ Feature sets (--set):
              quiet and safe checks per piece type, king distance to weak pawns in K+P endings, pins and defence,
              forks one move away (pawn push, knight); see the functions <set>_features / <set>_side.
   evscan     all six plus comb and imb in one pass (score test: hv_score.py; one set: hv_fit.py --exclude).
+  ring       relative placement (the user's idea, 2026-12-19): pieces and their attacks counted on distance rings
+             around points, without the exact square; per side, mover minus other. Points: the own king, the enemy
+             king (Chebyshev rings), the centre (ring 0 = d4 e4 d5 e5, rings 0..3) and the relative rank. Attacks
+             are counted per piece (python-chess attack masks: own-occupied squares count, sliders stop at the
+             first piece). A reference cell is left out wherever the cells add up to a piece or attack count.
+               rR_<T><r>     attacks of type T (PNBRQK) on relative rank r (1..8)
+               rC_<T><r>     attacks on centre ring r (0..2)
+             Occupancy of the centre and the ranks is left out: it is a fixed function of the square, the PST
+             holds it exactly. Variant A, plain rings d (Chebyshev):
+               rAoO_<T><d>, rAxO_<T><d>   own piece of type T (PNBRQ) on ring d (1..6) of the own / enemy king
+               rAoA_<T><d>   attacks on ring d (1..7) of the own king
+               rAxA_<T><d>   attacks on ring d (0..6) of the enemy king (0 = check)
+             Variant B, the same with cells = ring group (1, 2, 3, 4, 5+) times sector relative to the king's owner
+             (F front: higher relative rank of that owner, S same rank, B behind), names rBoO_<T><g><S>, rBxO,
+             rBoA, rBxA (cell 0 of rBxA = check; reference cell 5B).
+             Variant C adds king zone buckets (zone = enemy king square and ring 1), one-hot:
+               rZn<n>   n pieces (NBRQ) attack the zone, 4 = 4+;  rZq<n> the same when the attacker has a queen
+               rZs<n>   n squares of ring 1 attacked by the attacker and not by the defender's pieces other than
+                        its king, 5 = 5+
+             Fit one variant with --exclude: A 'rB.*|rZ.*', B 'rA.*|rZ.*', C 'rA.*'; rank and centre alone
+             'rA.*|rB.*|rZ.*'.
 
 --check NAME recomputes a compiled feature column in Python and compares it with the export (e.g. ewPassPawnLev
 with the compiled epPass* parameters): a check that the harness sees the positions as the engine does.
@@ -1067,7 +1088,159 @@ def fork_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, in
     return {"fPM": m[0], "fPO": o[0], "ptM": m[1], "ptO": o[1], "nfM": m[2], "nfO": o[2]}, 0
 
 
-EVSCAN_PARTS = ("pstr", "zmob", "chks", "kpe", "pind", "fork", "comb", "imb")
+# ring features (set ring): pieces and their attacks by distance rings around the own king, the enemy king, the
+# centre and by relative rank, without the exact square; see the docstring
+RING_T = "PNBRQK"
+RING_SEC = "FSB"    # sector relative to the king's owner: front (higher relative rank), side (same rank), behind
+
+
+def _cheb(a: int, b: int) -> int:
+    return max(abs((a & 7) - (b & 7)), abs((a >> 3) - (b >> 3)))
+
+
+def _cdist(x: int) -> int:
+    return 0 if x in (3, 4) else (3 - x if x < 3 else x - 4)
+
+
+RING_CHEB = [[_cheb(a, b) for b in range(64)] for a in range(64)]
+RING_CENT = [max(_cdist(s & 7), _cdist(s >> 3)) for s in range(64)]
+RING_RREL = [[7 - (s >> 3) for s in range(64)], [s >> 3 for s in range(64)]]   # index int(colour): 0 black, 1 white
+
+
+def _bcell(o: int, k: int, s: int) -> int:
+    """Cell of square s around the king k of owner o (1 = white): 0 = the king's square, else 1 + 3 * (ring
+    group - 1) + sector, ring groups 1, 2, 3, 4, 5+."""
+    d = RING_CHEB[k][s]
+    if d == 0:
+        return 0
+    dy = ((s >> 3) - (k >> 3)) * (1 if o else -1)
+    return 1 + 3 * (min(d, 5) - 1) + (0 if dy > 0 else 1 if dy == 0 else 2)
+
+
+RING_BCELL = [[[_bcell(o, k, s) for s in range(64)] for k in range(64)] for o in (0, 1)]
+RING_K1 = [sum(1 << s for s in range(64) if RING_CHEB[k][s] == 1) for k in range(64)]
+RING_K01 = [m | (1 << k) for k, m in enumerate(RING_K1)]
+RING_BREF = 1 + 3 * 4 + 2   # cell ring 5+, behind: the reference cell where the cells add up to a piece count
+
+
+def _bname(c: int) -> str:
+    return "0" if c == 0 else f"{(c - 1) // 3 + 1}{RING_SEC[(c - 1) % 3]}"
+
+
+def _ring_layout():
+    names = []
+    maps = {}
+
+    def add(key, t, idx, name):
+        maps.setdefault(key, {}).setdefault(t, {})[idx] = len(names)
+        names.append(name)
+    for ti, t in enumerate(RING_T, 1):
+        for r in range(8):                      # attacks by relative rank (rank 1, 2 never attacked by pawns)
+            if not (t == "P" and r < 2):
+                add("R", ti, r, f"rR_{t}{r + 1}")
+        for r in range(3):                      # attacks on the centre rings 0..2 (ring 3: reference)
+            add("C", ti, r, f"rC_{t}{r}")
+    # variant A: plain rings (Chebyshev distance)
+    for ti, t in enumerate(RING_T[:5], 1):
+        for d in range(1, 7):                   # ring 7 reference
+            add("AoO", ti, d, f"rAoO_{t}{d}")   # own piece on ring d of the own king
+            add("AxO", ti, d, f"rAxO_{t}{d}")   # own piece on ring d of the enemy king
+        for d in range(1, 8):
+            add("AoA", ti, d, f"rAoA_{t}{d}")   # attacks on ring d of the own king
+    for ti, t in enumerate(RING_T, 1):
+        for d in range(0 if t != "K" else 1, 7):
+            add("AxA", ti, d, f"rAxA_{t}{d}")   # attacks on ring d of the enemy king (0 = check)
+    # variant B: ring groups 1..4, 5+ times sector
+    for ti, t in enumerate(RING_T[:5], 1):
+        for c in range(1, 16):
+            if c != RING_BREF:
+                add("BoO", ti, c, f"rBoO_{t}{_bname(c)}")
+                add("BxO", ti, c, f"rBxO_{t}{_bname(c)}")
+            add("BoA", ti, c, f"rBoA_{t}{_bname(c)}")
+    for ti, t in enumerate(RING_T, 1):
+        for c in range(0 if t != "K" else 1, 16):
+            if c != RING_BREF:
+                add("BxA", ti, c, f"rBxA_{t}{_bname(c)}")
+    # variant C: king zone buckets
+    zn = [f"rZn{n}" for n in range(1, 5)] + [f"rZq{n}" for n in range(1, 5)] + [f"rZs{n}" for n in range(1, 6)]
+    zi = {}
+    for n in zn:
+        zi[n] = len(names)
+        names.append(n)
+    trash = len(names)
+    tabs = {}
+    for key, size in (("R", 8), ("C", 4), ("AoO", 8), ("AxO", 8), ("AoA", 8), ("AxA", 8),
+                      ("BoO", 16), ("BxO", 16), ("BoA", 16), ("BxA", 16)):
+        tabs[key] = [None] + [[maps[key].get(ti, {}).get(i, trash) for i in range(size)] for ti in range(1, 7)]
+    return names, tabs, zi, trash
+
+
+RING_NAMES, RING_TAB, RING_ZI, RING_TRASH = _ring_layout()
+
+
+def ring_side(board: chess.Board, c: bool) -> tuple[list, int, int]:
+    """Counts of side c (the trash slot at the end); returns them, the attacks of all pieces, the attacks
+    of the pieces other than the king."""
+    v = [0] * (RING_TRASH + 1)
+    o = int(c)
+    ko, kx = board.king(c), board.king(not c)
+    rrel = RING_RREL[o]
+    cho, chx = RING_CHEB[ko], RING_CHEB[kx]
+    bo, bx = RING_BCELL[o][ko], RING_BCELL[1 - o][kx]
+    cent = RING_CENT
+    T = RING_TAB
+    zone = RING_K01[kx]
+    allatt = nkatt = natt = 0
+    for t in range(1, 7):
+        tR, tC = T["R"][t], T["C"][t]
+        tAoA, tAxA, tBoA, tBxA = T["AoA"][t], T["AxA"][t], T["BoA"][t], T["BxA"][t]
+        if t < 6:
+            tAoO, tAxO, tBoO, tBxO = T["AoO"][t], T["AxO"][t], T["BoO"][t], T["BxO"][t]
+        for sq in bits(board.pieces_mask(t, c)):
+            if t < 6:
+                v[tAoO[cho[sq]]] += 1
+                v[tAxO[chx[sq]]] += 1
+                v[tBoO[bo[sq]]] += 1
+                v[tBxO[bx[sq]]] += 1
+            att = board.attacks_mask(sq)
+            allatt |= att
+            if t < 6:
+                nkatt |= att
+                if t > 1 and att & zone:
+                    natt += 1
+            b = att
+            while b:
+                lsb = b & -b
+                s = lsb.bit_length() - 1
+                b ^= lsb
+                v[tR[rrel[s]]] += 1
+                v[tC[cent[s]]] += 1
+                v[tAoA[cho[s]]] += 1
+                v[tAxA[chx[s]]] += 1
+                v[tBoA[bo[s]]] += 1
+                v[tBxA[bx[s]]] += 1
+    zi = RING_ZI
+    if natt:
+        v[zi[f"rZn{min(natt, 4)}"]] += 1
+        if board.pieces_mask(chess.QUEEN, c):
+            v[zi[f"rZq{min(natt, 4)}"]] += 1
+    return v, allatt, nkatt
+
+
+def ring_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """Ring features, side to move minus other (see the docstring)."""
+    side = {}
+    for c in (chess.WHITE, chess.BLACK):
+        side[c] = ring_side(board, c)
+    for c in (chess.WHITE, chess.BLACK):
+        safe = (RING_K1[board.king(not c)] & side[c][1] & ~side[not c][2]).bit_count()
+        if safe:
+            side[c][0][RING_ZI[f"rZs{min(safe, 5)}"]] += 1
+    m, x = side[board.turn][0], side[not board.turn][0]
+    return {n: m[i] - x[i] for i, n in enumerate(RING_NAMES)}, 0
+
+
+EVSCAN_PARTS =("pstr", "zmob", "chks", "kpe", "pind", "fork", "comb", "imb")
 
 
 def evscan_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
@@ -1087,7 +1260,8 @@ SETS = {"pass": (PASS_NAMES, pass_features), "imb": (IMB_NAMES, imb_features), "
         "kshw": (SHELQ_NAMES + WMOB_NAMES, kshw_features),
         "pstr": (PSTR_NAMES, pstr_features), "zmob": (ZMOB_NAMES, zmob_features),
         "chks": (CHKS_NAMES, chks_features), "kpe": (KPE_NAMES, kpe_features),
-        "pind": (PIND_NAMES, pind_features), "fork": (FORK_NAMES, fork_features)}
+        "pind": (PIND_NAMES, pind_features), "fork": (FORK_NAMES, fork_features),
+        "ring": (RING_NAMES, ring_features)}
 SETS["evscan"] = ([n for s in EVSCAN_PARTS for n in SETS[s][0]], evscan_features)
 
 
