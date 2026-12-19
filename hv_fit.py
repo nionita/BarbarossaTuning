@@ -97,6 +97,7 @@ class Problem:
         self.io = 2 + 2 * self.nh + 2 * self.np_
         self.size = self.io + (self.ns - 1) * (2 if source_k else 1)
         self.lam = 0.0
+        self.lamh = 0.0     # ridge of the free HCE weight deltas, in optimizer units (--htau)
         # Optimizer units of the HCE weights: one unit changes the eval by 8 cp RMS (the features have
         # very different magnitudes, a common unit makes the problem badly conditioned)
         self.hscale = hscale
@@ -193,6 +194,10 @@ class Problem:
         if wh is not None:
             gh = (d.feats.T @ G).astype(np.float64)        # nh x 2
             grad[i:i + 2 * self.nh] = (gh * self.hscale).T.ravel()
+            if self.lamh:
+                xh = x[i:i + 2 * self.nh]
+                f += self.lamh * float(np.dot(xh, xh))
+                grad[i:i + 2 * self.nh] += 2 * self.lamh * xh
             i += 2 * self.nh
         if wp is not None:
             gp = np.asarray(d.pst.T @ G, dtype=np.float64)  # 384 x 2
@@ -290,6 +295,11 @@ def main() -> int:
     ap.add_argument("--exclude", default="",
                     help="regex: feature columns (new ones, weight 0 in weights.csv) to leave out entirely, e.g. "
                          "to fit one set of a combined export (hv_feat.py --set evscan)")
+    ap.add_argument("--htau", default="",
+                    help="ridge of the free HCE weights (deltas from the compiled values, new features from 0) as "
+                         "prior standard deviations in cp RMS of their contribution, e.g. '0.5,1,2,4,0' (0 = none): "
+                         "hce-tuned runs the path from strong to weak, warm started, chosen on the selection part; "
+                         "the PST models use the chosen value")
     ap.add_argument("--row-losses", action="store_true",
                     help="write the per row test losses of every model (test-losses-<model>.npy, file order) for "
                          "intervals by game blocks (hv_rows_ci.py)")
@@ -312,6 +322,8 @@ def main() -> int:
     # the baseline comes first: it gives the start (and for free HCE weights the fixed) c and k
     models = ["hce"] + [m for m in models if m != "hce"]
     taus = [float(t) for t in args.tau.split(",")]
+    htaus = [float(t) for t in args.htau.split(",") if t]
+    htau_best = None
     os.makedirs(args.out, exist_ok=True)
     t0 = time.time()
     lines: list[str] = []
@@ -453,14 +465,33 @@ def main() -> int:
             nso = prob.size - prob.io
             if nso:
                 x0[prob.io:] = xs["hce"][-nso:]
+        if sigma2 is None and m != "hce":
+            sigma2 = problem(SPECS["hce"]).loss(np.concatenate([x0[:2], x0[prob.io:]]))
         if not spec.pst:
+            if spec.hce and htaus:
+                # ridge path of the HCE weights, as the PST path below
+                hbest = None
+                x = x0
+                for ht in sorted(htaus, key=lambda t: t if t > 0 else math.inf):
+                    prob.lamh = sigma2 / (train.n * (ht / 8) ** 2) if ht > 0 else 0.0
+                    x, nit = fit(prob, x, args.maxiter)
+                    lsel = prob.on(sel, args.val_q).loss(x)
+                    say(f"  {m} htau {ht:5.2f} cp: train {prob.loss(x):.6f}  sel {lsel:.6f}  "
+                        f"test {prob.on(test, args.val_q).loss(x):.6f}  ({nit} it, {time.time() - t0:.0f}s)")
+                    if hbest is None or lsel < hbest[0]:
+                        hbest = (lsel, ht, x.copy(), nit)
+                htau_best = hbest[1]
+                evaluate(m, prob, hbest[2], {"htau": hbest[1], "iter": hbest[3]})
+                continue
             x, nit = fit(prob, x0, args.maxiter)
             evaluate(m, prob, x, {"iter": nit})
             if m == "hce":
                 sigma2 = results[m]["train"]
             continue
-        if sigma2 is None:
-            sigma2 = problem(SPECS["hce"]).loss(np.concatenate([x0[:2], x0[prob.io:]]))
+        if spec.hce and htaus:
+            hb = htau_best if htau_best is not None else min(t for t in htaus if t > 0)
+            prob.lamh = sigma2 / (train.n * (hb / 8) ** 2) if hb > 0 else 0.0
+            say(f"  {m}: HCE ridge htau {hb} cp")
         # ridge path from strong to weak prior, warm started, tau chosen on the selection part
         best = None
         x = x0

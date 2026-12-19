@@ -113,6 +113,15 @@ Feature sets (--set):
                         its king, 5 = 5+
              Fit one variant with --exclude: A 'rB.*|rZ.*', B 'rA.*|rZ.*', C 'rA.*'; rank and centre alone
              'rA.*|rB.*|rZ.*'.
+  ring2      additions for a pure ring eval (finding 86 ff.), meant to be appended to an export with set ring
+             (--src exp-ring-...); per side, mover minus other:
+               rPr<r>        passed pawn (engine definition) on relative rank r (2..7)
+               rPo<r>_<g>    passer on rank r, own king at distance g (0..4; 5+ reference) from its stop square
+               rPx<r>_<g>    the same for the enemy king
+               rKq_<a>_<b>   products of the attack counts on the enemy king's rings 1 and 2 by type, a = <T><ring>
+                             (P1 .. Q1, P2 .. Q2), all pairs a <= b (55): a quadratic king attack
+               rKd_<T>_<U>   attacks of type T on rings 1 + 2 of the enemy king times the defender's pieces of
+                             type U on those rings
 
 --check NAME recomputes a compiled feature column in Python and compares it with the export (e.g. ewPassPawnLev
 with the compiled epPass* parameters): a check that the harness sees the positions as the engine does.
@@ -1120,6 +1129,7 @@ def _bcell(o: int, k: int, s: int) -> int:
 RING_BCELL = [[[_bcell(o, k, s) for s in range(64)] for k in range(64)] for o in (0, 1)]
 RING_K1 = [sum(1 << s for s in range(64) if RING_CHEB[k][s] == 1) for k in range(64)]
 RING_K01 = [m | (1 << k) for k, m in enumerate(RING_K1)]
+RING_K2 = [sum(1 << s for s in range(64) if RING_CHEB[k][s] == 2) for k in range(64)]
 RING_BREF = 1 + 3 * 4 + 2   # cell ring 5+, behind: the reference cell where the cells add up to a piece count
 
 
@@ -1240,6 +1250,58 @@ def ring_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, in
     return {n: m[i] - x[i] for i, n in enumerate(RING_NAMES)}, 0
 
 
+# set ring2: passed pawns on rings, products of the king ring attacks (see the docstring)
+RING2_KV = [f"{t}{r}" for r in (1, 2) for t in "PNBRQ"]     # the attack vector on the enemy king's rings 1, 2
+RING2_NAMES = ([f"rPr{r}" for r in range(2, 8)]
+               + [f"rPo{r}_{g}" for r in range(2, 8) for g in range(5)]
+               + [f"rPx{r}_{g}" for r in range(2, 8) for g in range(5)]
+               + [f"rKq_{RING2_KV[i]}_{RING2_KV[j]}" for i in range(10) for j in range(i, 10)]
+               + [f"rKd_{t}_{u}" for t in "PNBRQ" for u in "PNBRQ"])
+
+
+def ring2_side(board: chess.Board, c: bool, passers: int) -> dict:
+    f = dict.fromkeys(RING2_NAMES, 0)
+    o = int(c)
+    ko, kx = board.king(c), board.king(not c)
+    for s in bits(passers):
+        r = RING_RREL[o][s] + 1
+        st = s + 8 if c else s - 8
+        f[f"rPr{r}"] += 1
+        g = min(RING_CHEB[ko][st], 5)
+        if g < 5:
+            f[f"rPo{r}_{g}"] += 1
+        g = min(RING_CHEB[kx][st], 5)
+        if g < 5:
+            f[f"rPx{r}_{g}"] += 1
+    chx = RING_CHEB[kx]
+    a = [0] * 10
+    for ti in range(5):
+        for sq in bits(board.pieces_mask(ti + 1, c)):
+            for s in bits(board.attacks_mask(sq) & (RING_K1[kx] | RING_K2[kx])):
+                a[ti + 5 * (chx[s] - 1)] += 1
+    for i in range(10):
+        if a[i]:
+            for j in range(i, 10):
+                if a[j]:
+                    f[f"rKq_{RING2_KV[i]}_{RING2_KV[j]}"] = a[i] * a[j]
+    near = RING_K1[kx] | RING_K2[kx]
+    dd = [(board.pieces_mask(u, not c) & near).bit_count() for u in range(1, 6)]
+    for ti, t in enumerate("PNBRQ"):
+        at = a[ti] + a[ti + 5]
+        if at:
+            for ui, u in enumerate("PNBRQ"):
+                f[f"rKd_{t}_{u}"] = at * dd[ui]
+    return f
+
+
+def ring2_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """ring2 features, side to move minus other."""
+    wpa, bpa = passed_sets(int(board.pieces(chess.PAWN, chess.WHITE)), int(board.pieces(chess.PAWN, chess.BLACK)))
+    pas = {chess.WHITE: wpa, chess.BLACK: bpa}
+    m, x = ring2_side(board, board.turn, pas[board.turn]), ring2_side(board, not board.turn, pas[not board.turn])
+    return {n: m[n] - x[n] for n in RING2_NAMES}, 0
+
+
 EVSCAN_PARTS =("pstr", "zmob", "chks", "kpe", "pind", "fork", "comb", "imb")
 
 
@@ -1261,7 +1323,7 @@ SETS = {"pass": (PASS_NAMES, pass_features), "imb": (IMB_NAMES, imb_features), "
         "pstr": (PSTR_NAMES, pstr_features), "zmob": (ZMOB_NAMES, zmob_features),
         "chks": (CHKS_NAMES, chks_features), "kpe": (KPE_NAMES, kpe_features),
         "pind": (PIND_NAMES, pind_features), "fork": (FORK_NAMES, fork_features),
-        "ring": (RING_NAMES, ring_features)}
+        "ring": (RING_NAMES, ring_features), "ring2": (RING2_NAMES, ring2_features)}
 SETS["evscan"] = ([n for s in EVSCAN_PARTS for n in SETS[s][0]], evscan_features)
 
 
