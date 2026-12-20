@@ -140,6 +140,14 @@ Feature sets (--set):
                              path beyond the stop square; Free: no enemy piece and attack on the whole path
                r3Pout, r3Pout0  passers the enemy king cannot catch (square rule with the side to move); the
                              same when the enemy has no pieces
+  ring4      for a pure ring eval (2026-12-20), appended to an export with ring3:
+               r4Bp, r4BpP   bishop pair; the same times the number of pawns on the board (mover minus other)
+               r4T<s><a><v><d>  attacks of the mover (s = m) / of the other (s = o) on the opponent's pieces: attacker
+                             type a (P N B R Q K, unions per type), victim type v (P N B R Q), defended (d) by the
+                             victim's side or not (u); not a difference: the two sides have their own weights
+               r4M<t>        safe mobility of the pieces of type t (N B R Q): attacked squares without own pieces and
+                             without squares attacked by enemy pawns (mover minus other)
+               r4L<t><k>     pieces of type t with exactly k = 0, 1, 2 safe squares (trapped pieces)
 
 --check NAME recomputes a compiled feature column in Python and compares it with the export (e.g. ewPassPawnLev
 with the compiled epPass* parameters): a check that the harness sees the positions as the engine does.
@@ -1434,6 +1442,75 @@ def ring3_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, i
     return {n: m[n] - x[n] for n in RING3_NAMES}, 0
 
 
+# set ring4: bishop pair, attacks on pieces (mover's and the other's separately), safe mobility
+R4_AT = "PNBRQK"
+R4_VT = "PNBRQ"
+R4_MT = "NBRQ"
+RING4_NAMES = (["r4Bp", "r4BpP"]
+               + [f"r4T{s}{a}{v}{d}" for s in "mo" for a in R4_AT for v in R4_VT for d in "du"]
+               + [f"r4M{t}" for t in R4_MT] + [f"r4L{t}{k}" for t in R4_MT for k in range(3)])
+R4_PT = [chess.PAWN, chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN, chess.KING]
+
+
+def r4_type_attacks(board: chess.Board, c: bool) -> list:
+    """Attack unions of the piece types P N B R Q K of colour c."""
+    out = []
+    for pt in R4_PT:
+        a = 0
+        for sq in bits(int(board.pieces(pt, c))):
+            a |= board.attacks_mask(sq)
+        out.append(a)
+    return out
+
+
+def r4_side(board: chess.Board, c: bool, ta: list, tx: list) -> dict:
+    """Pair and mobility of colour c (ta: its type attacks, tx: the other's)."""
+    f = {}
+    nb = len(board.pieces(chess.BISHOP, c))
+    pair = 1 if nb >= 2 else 0
+    f["r4Bp"] = pair
+    f["r4BpP"] = pair * int(board.pawns).bit_count()
+    own = board.occupied_co[c]
+    bad = own | tx[0]
+    for t, pt in zip(R4_MT, R4_PT[1:5]):
+        tot = 0
+        low = [0, 0, 0]
+        for sq in bits(int(board.pieces(pt, c))):
+            m = (board.attacks_mask(sq) & ~bad).bit_count()
+            tot += m
+            if m < 3:
+                low[m] += 1
+        f[f"r4M{t}"] = tot
+        for k in range(3):
+            f[f"r4L{t}{k}"] = low[k]
+    return f
+
+
+def r4_threats(board: chess.Board, c: bool, s: str, ta: list, tx: list) -> dict:
+    """Attacks of colour c on the other's pieces, by attacker and victim type, defended or not; s = m / o."""
+    f = {}
+    defd = 0
+    for a in tx:
+        defd |= a
+    for a, aa in zip(R4_AT, ta):
+        for v, pt in zip(R4_VT, R4_PT[:5]):
+            vic = aa & int(board.pieces(pt, not c))
+            f[f"r4T{s}{a}{v}d"] = (vic & defd).bit_count()
+            f[f"r4T{s}{a}{v}u"] = (vic & ~defd).bit_count()
+    return f
+
+
+def ring4_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """ring4 features: pair and mobility mover minus other, threats of the mover and of the other."""
+    c = board.turn
+    tm, to = r4_type_attacks(board, c), r4_type_attacks(board, not c)
+    m, x = r4_side(board, c, tm, to), r4_side(board, not c, to, tm)
+    f = {n: m[n] - x[n] for n in m}
+    f.update(r4_threats(board, c, "m", tm, to))
+    f.update(r4_threats(board, not c, "o", to, tm))
+    return {n: f[n] for n in RING4_NAMES}, 0
+
+
 EVSCAN_PARTS =("pstr", "zmob", "chks", "kpe", "pind", "fork", "comb", "imb")
 
 
@@ -1456,7 +1533,8 @@ SETS = {"pass": (PASS_NAMES, pass_features), "imb": (IMB_NAMES, imb_features), "
         "chks": (CHKS_NAMES, chks_features), "kpe": (KPE_NAMES, kpe_features),
         "pind": (PIND_NAMES, pind_features), "fork": (FORK_NAMES, fork_features),
         "ring": (RING_NAMES, ring_features), "ring2": (RING2_NAMES, ring2_features),
-        "ring3": (RING3_NAMES, ring3_features)}
+        "ring3": (RING3_NAMES, ring3_features),
+        "ring4": (RING4_NAMES, ring4_features)}
 SETS["evscan"] = ([n for s in EVSCAN_PARTS for n in SETS[s][0]], evscan_features)
 
 
