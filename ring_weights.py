@@ -17,6 +17,8 @@ sector, sectors front / side / behind of the king's owner):
   ringBw [rc]  backward; ringPq [i * 4 + j] (i <= j) passer counts by class, products; ringPcf [connected, far]
   ringPm [rc * 5 + mb]  passers by the opponent's pieces (mb 4 = with queen: 0)
   ringPs [x * 4 + rc]  stop square and path, x = OccO OccE AttE DefO PathE PathA Free; ringPout [out, out0]
+  set ring4: ringBp [pair, pair * pawns]; ringT [s * 60 + a * 10 + v * 2 + d]  attacks on pieces, s = mover / other,
+  attacker a = P N B R Q K, victim v = P N B R Q, d = defended / not; ringM [t], ringL [t * 3 + k]  safe mobility, t = N B R Q
 Missing names (reference cells, never fitted) are 0.
 
 Example:
@@ -84,7 +86,12 @@ def main() -> int:
     tabs["ringPs"] = [g(f"r3Ps{x}_{rc}") for x in ["OccO", "OccE", "AttE", "DefO", "PathE", "PathA", "Free"]
                       for rc in range(4)]
     tabs["ringPout"] = [g("r3Pout"), g("r3Pout0")]
-    ring_names = [n for n in w if n.startswith("r") and n[1] in "RCBZPK3" and n[:2] != "rA"]
+    # set ring4
+    tabs["ringBp"] = [g("r4Bp"), g("r4BpP")]
+    tabs["ringT"] = [g(f"r4T{sd}{at}{v}{d}") for sd in "mo" for at in "PNBRQK" for v in "PNBRQ" for d in "du"]
+    tabs["ringM"] = [g(f"r4M{t}") for t in "NBRQ"]
+    tabs["ringL"] = [g(f"r4L{t}{k}") for t in "NBRQ" for k in range(3)]
+    ring_names = [n for n in w if n.startswith("r") and n[1] in "RCBZPK34" and n[:2] != "rA"]
     missing = [n for n in ring_names if n not in used]
     if missing:
         raise SystemExit(f"fitted names not placed in a table: {missing[:10]} ...")
