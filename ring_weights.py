@@ -12,6 +12,11 @@ sector, sectors front / side / behind of the king's owner):
   ringZn, ringZq [n] (n 0..4), ringZs [n] (n 0..5)  king zone buckets
   ringPr [r] (relative rank 1..8, index r - 1), ringPo, ringPx [(r - 1) * 6 + g] (g 0..5)  passers
   ringKq [i * 10 + j] (i <= j; a = P1 N1 B1 R1 Q1 P2 .. Q2), ringKd [t * 5 + u]  king attack products
+  set ring3 (rc = rank class 0..3 = relative ranks 2-3, 4, 5, 6-7):
+  ringPc [(cell * 2 + b - 1) * 4 + rc]  pawn cells, cells OAh OBh EAh ESt ODf OPh OFw OAdj OSup EAdjA ELev, b 1, 2+
+  ringBw [rc]  backward; ringPq [i * 4 + j] (i <= j) passer counts by class, products; ringPcf [connected, far]
+  ringPm [rc * 5 + mb]  passers by the opponent's pieces (mb 4 = with queen: 0)
+  ringPs [x * 4 + rc]  stop square and path, x = OccO OccE AttE DefO PathE PathA Free; ringPout [out, out0]
 Missing names (reference cells, never fitted) are 0.
 
 Example:
@@ -69,7 +74,17 @@ def main() -> int:
     kv = [f"{t}{r}" for r in (1, 2) for t in "PNBRQ"]
     tabs["ringKq"] = [g(f"rKq_{kv[i]}_{kv[j]}") if i <= j else [0, 0] for i in range(10) for j in range(10)]
     tabs["ringKd"] = [g(f"rKd_{t}_{u}") for t in "PNBRQ" for u in "PNBRQ"]
-    ring_names = [n for n in w if n.startswith("r") and n[1] in "RCBZPK" and n[:2] != "rA"]
+    # set ring3 (absent in older fits: all 0)
+    cells = ["OAh", "OBh", "EAh", "ESt", "ODf", "OPh", "OFw", "OAdj", "OSup", "EAdjA", "ELev"]
+    tabs["ringPc"] = [g(f"r3{c}{b}_{rc}") for c in cells for b in (1, 2) for rc in range(4)]
+    tabs["ringBw"] = [g(f"r3Bw_{rc}") for rc in range(4)]
+    tabs["ringPq"] = [g(f"r3Pq_{i}{j}") if i <= j else [0, 0] for i in range(4) for j in range(4)]
+    tabs["ringPcf"] = [g("r3Pcon"), g("r3Pfar")]
+    tabs["ringPm"] = [g(f"r3Pm{rc}_{mb}") if mb < 4 else [0, 0] for rc in range(4) for mb in range(5)]
+    tabs["ringPs"] = [g(f"r3Ps{x}_{rc}") for x in ["OccO", "OccE", "AttE", "DefO", "PathE", "PathA", "Free"]
+                      for rc in range(4)]
+    tabs["ringPout"] = [g("r3Pout"), g("r3Pout0")]
+    ring_names = [n for n in w if n.startswith("r") and n[1] in "RCBZPK3" and n[:2] != "rA"]
     missing = [n for n in ring_names if n not in used]
     if missing:
         raise SystemExit(f"fitted names not placed in a table: {missing[:10]} ...")
