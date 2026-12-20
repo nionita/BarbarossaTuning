@@ -122,6 +122,24 @@ Feature sets (--set):
                              (P1 .. Q1, P2 .. Q2), all pairs a <= b (55): a quadratic king attack
                rKd_<T>_<U>   attacks of type T on rings 1 + 2 of the enemy king times the defender's pieces of
                              type U on those rings
+  ring3      pawn structure and passers for a pure ring eval (2026-12-20, the user's observations in play), appended to
+             an export with ring2; per side, mover minus other; rank classes rc 0..3 = relative ranks 2-3, 4, 5, 6-7:
+               r3<cell><b>_<rc>  pawns of class rc with 1 (b = 1) or 2+ (b = 2) pawns in a cell around them (0 is
+                             the reference: isolated = no OAdj): OAh / OBh own pawns ahead / behind on the file,
+                             EAh enemy pawns ahead on the file, ESt enemy pawn on the stop square, ODf / OPh / OFw own
+                             pawns on the adjacent files one rank behind / same rank / one rank ahead, OAdj own pawns
+                             on the adjacent files, OSup the same on the same rank or behind, EAdjA enemy pawns
+                             ahead on the adjacent files, ELev enemy pawns one rank ahead on the adjacent files
+               r3Bw_<rc>     backward: no OSup, stop square attacked by an enemy pawn, not passed
+               r3Pq_<i><j>   products of the numbers of passers by rank class (i <= j)
+               r3Pcon, r3Pfar  pairs of connected passers (adjacent files, ranks within 1); passers 3+ files apart
+               r3Pm<rc>_<mb> passers of class rc by the opponent's pieces: mb 0 none, 1 minor, 2 up to 6 points
+                             (rook, two minors), 3 more; with a queen: reference
+               r3Ps<x>_<rc>  passers whose stop square holds an own (OccO) / enemy (OccE) piece, is attacked by
+                             the enemy (AttE) / by the own side (DefO); enemy piece (PathE) / attack (PathA) on the
+                             path beyond the stop square; Free: no enemy piece and attack on the whole path
+               r3Pout, r3Pout0  passers the enemy king cannot catch (square rule with the side to move); the
+                             same when the enemy has no pieces
 
 --check NAME recomputes a compiled feature column in Python and compares it with the export (e.g. ewPassPawnLev
 with the compiled epPass* parameters): a check that the harness sees the positions as the engine does.
@@ -1302,6 +1320,120 @@ def ring2_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, i
     return {n: m[n] - x[n] for n in RING2_NAMES}, 0
 
 
+# set ring3: pawn structure as cells around every pawn, passer extensions (see the docstring)
+R3_CELLS = ["OAh", "OBh", "EAh", "ESt", "ODf", "OPh", "OFw", "OAdj", "OSup", "EAdjA", "ELev"]
+R3_PX = ["OccO", "OccE", "AttE", "DefO", "PathE", "PathA", "Free"]
+RING3_NAMES = ([f"r3{c}{b}_{rc}" for c in R3_CELLS for b in (1, 2) for rc in range(4)]
+               + [f"r3Bw_{rc}" for rc in range(4)]
+               + [f"r3Pq_{i}{j}" for i in range(4) for j in range(i, 4)] + ["r3Pcon", "r3Pfar"]
+               + [f"r3Pm{rc}_{mb}" for rc in range(4) for mb in range(4)]
+               + [f"r3Ps{x}_{rc}" for x in R3_PX for rc in range(4)]
+               + ["r3Pout", "r3Pout0"])
+R3_RANK = [0xFF << (8 * r) for r in range(8)]
+R3_FILE = [FILE_A << f for f in range(8)]
+
+
+def r3_rc(rr: int) -> int:
+    """Rank class of a pawn on relative rank rr (1..8): 2-3, 4, 5, 6-7."""
+    return 0 if rr <= 3 else 1 if rr == 4 else 2 if rr == 5 else 3
+
+
+def r3_ahead(r: int, c: bool) -> int:
+    """The ranks ahead of (real) rank r for colour c."""
+    m = 0
+    for q in (range(r + 1, 8) if c else range(0, r)):
+        m |= R3_RANK[q]
+    return m
+
+
+def r3_side(board: chess.Board, c: bool, passers: int) -> dict:
+    f = dict.fromkeys(RING3_NAMES, 0)
+    own = int(board.pieces(chess.PAWN, c))
+    enp = int(board.pieces(chess.PAWN, not c))
+    enpatt = pawn_attacks(board, not c)
+    dr = 1 if c else -1
+    for s in bits(own):
+        fl, r = s & 7, s >> 3
+        rr = r + 1 if c else 8 - r
+        rc = r3_rc(rr)
+        file = R3_FILE[fl]
+        adj = (R3_FILE[fl - 1] if fl > 0 else 0) | (R3_FILE[fl + 1] if fl < 7 else 0)
+        ah = r3_ahead(r, c)
+        bh = ~(ah | R3_RANK[r]) & M64
+        st = s + 8 * dr
+        rb = R3_RANK[r - dr] if 0 <= r - dr < 8 else 0
+        rf = R3_RANK[r + dr] if 0 <= r + dr < 8 else 0
+        cnt = {"OAh": own & file & ah, "OBh": own & file & bh, "EAh": enp & file & ah,
+               "ESt": enp & (1 << st) if 0 <= st < 64 else 0,
+               "ODf": own & adj & rb, "OPh": own & adj & R3_RANK[r], "OFw": own & adj & rf,
+               "OAdj": own & adj, "OSup": own & adj & (R3_RANK[r] | bh), "EAdjA": enp & adj & ah,
+               "ELev": enp & adj & rf}
+        for k, b in cnt.items():
+            v = min(b.bit_count(), 2)
+            if v:
+                f[f"r3{k}{v}_{rc}"] += 1
+        if not cnt["OSup"] and 0 <= st < 64 and (enpatt >> st) & 1 and not (passers >> s) & 1:
+            f[f"r3Bw_{rc}"] += 1
+    # passers
+    if passers:
+        opp = board.occupied_co[not c]
+        mine = board.occupied_co[c]
+        eatt = attacks(board, not c)
+        oatt = attacks(board, c)
+        if board.pieces_mask(chess.QUEEN, not c):
+            mb = 4
+        else:
+            mat = 3 * (board.pieces_mask(chess.KNIGHT, not c) | board.pieces_mask(chess.BISHOP, not c)).bit_count() \
+                + 5 * board.pieces_mask(chess.ROOK, not c).bit_count()
+            mb = 0 if mat == 0 else 1 if mat <= 3 else 2 if mat <= 6 else 3
+        kx = board.king(not c)
+        enemy_moves = board.turn != c
+        n = [0] * 4
+        sqs = list(bits(passers))
+        for s in sqs:
+            fl, r = s & 7, s >> 3
+            rr = r + 1 if c else 8 - r
+            rc = r3_rc(rr)
+            n[rc] += 1
+            if mb < 4:
+                f[f"r3Pm{rc}_{mb}"] += 1
+            st = s + 8 * dr
+            path = R3_FILE[fl] & r3_ahead(r, c)
+            beyond = path & ~(1 << st)
+            sb = 1 << st
+            for x, cond in (("OccO", mine & sb), ("OccE", opp & sb), ("AttE", eatt & sb), ("DefO", oatt & sb),
+                            ("PathE", opp & beyond), ("PathA", eatt & beyond),
+                            ("Free", not (opp & path) and not (eatt & path))):
+                if cond:
+                    f[f"r3Ps{x}_{rc}"] += 1
+            moves = 8 - rr if rr > 2 else 5
+            promo = (56 if c else 0) + fl
+            dk = RING_CHEB[kx][promo] - (1 if enemy_moves else 0)
+            if dk > moves:
+                f["r3Pout"] += 1
+                if mb == 0:
+                    f["r3Pout0"] += 1
+        for i in range(4):
+            for j in range(i, 4):
+                f[f"r3Pq_{i}{j}"] = n[i] * n[j]
+        files = [s & 7 for s in sqs]
+        for i in range(len(sqs)):
+            for j in range(i + 1, len(sqs)):
+                if abs(files[i] - files[j]) == 1 and abs((sqs[i] >> 3) - (sqs[j] >> 3)) <= 1:
+                    f["r3Pcon"] += 1
+        if len(sqs) > 1 and max(files) - min(files) >= 3:
+            f["r3Pfar"] = 1
+    return f
+
+
+def ring3_features(board: chess.Board, phase: int, check: bool) -> tuple[dict, int]:
+    """ring3 features, side to move minus other."""
+    wpa, bpa = passed_sets(int(board.pieces(chess.PAWN, chess.WHITE)), int(board.pieces(chess.PAWN, chess.BLACK)))
+    pas = {chess.WHITE: wpa, chess.BLACK: bpa}
+    m, x = r3_side(board, board.turn, pas[board.turn]), r3_side(board, not board.turn, pas[not board.turn])
+    return {n: m[n] - x[n] for n in RING3_NAMES}, 0
+
+
 EVSCAN_PARTS =("pstr", "zmob", "chks", "kpe", "pind", "fork", "comb", "imb")
 
 
@@ -1323,7 +1455,8 @@ SETS = {"pass": (PASS_NAMES, pass_features), "imb": (IMB_NAMES, imb_features), "
         "pstr": (PSTR_NAMES, pstr_features), "zmob": (ZMOB_NAMES, zmob_features),
         "chks": (CHKS_NAMES, chks_features), "kpe": (KPE_NAMES, kpe_features),
         "pind": (PIND_NAMES, pind_features), "fork": (FORK_NAMES, fork_features),
-        "ring": (RING_NAMES, ring_features), "ring2": (RING2_NAMES, ring2_features)}
+        "ring": (RING_NAMES, ring_features), "ring2": (RING2_NAMES, ring2_features),
+        "ring3": (RING3_NAMES, ring3_features)}
 SETS["evscan"] = ([n for s in EVSCAN_PARTS for n in SETS[s][0]], evscan_features)
 
 
