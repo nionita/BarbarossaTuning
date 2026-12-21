@@ -22,6 +22,10 @@ A new term on top of a candidate: --start <candidate.cfg> starts the weights the
 compiled value, new columns at 0), --free <regex> leaves only the matching weights free (the others stay at the start);
 all losses stay relative to the compiled eval, the start is reported as a row of its own.
 
+--htau <cp>: a ridge around the start (Texel loss units, as hv_fit.py: prior standard deviation of the contribution
+RMS of a weight change); without it rare and nearly collinear features take extreme weights under the move-choice
+part (ring fit 2026-12-21: pawn cell pairs at +-5000, 1/8 cp).
+
 Example:
     python mcy_fit.py --train C:\\Learn\\Tune\\r100fit\\exp-train --val C:\\Learn\\Tune\\r100fit\\exp-val
         --sources '^(?:[ab]_)?(.+?)-(?:tr|va)-' --source-k --mcy-train C:\\Learn\\Tune\\mcy-data\\train
@@ -170,6 +174,10 @@ def main() -> int:
                     " at their compiled value (new columns at 0); losses stay relative to the compiled eval")
     ap.add_argument("--free", default="", help="regex: only the weights whose name (or <name>.mid / .end) matches are"
                     " free, the others stay at the start (as hv_fit.py --free)")
+    ap.add_argument("--htau", type=float, default=0.0, help="ridge of the free weights around the start (or the"
+                    " compiled values), as a prior standard deviation in cp RMS of a weight's contribution (as"
+                    " hv_fit.py --htau; 0 = none): weakly determined weights (rare or collinear features) stay near"
+                    " the start")
     ap.add_argument("--lams", default="0,0.1,0.3,1,3,10")
     ap.add_argument("--maxiter", type=int, default=1000)
     ap.add_argument("--out", required=True)
@@ -286,6 +294,10 @@ def main() -> int:
                 + "".join(f" {r[f'bsw_{k}']:+8.3f}" for k in jv0)
                 + "".join(f" {r[f'agree_{k}']:8.2f}" for k in jv0))
 
+    xs_h = xfull[2:2 + 2 * nh].copy()
+    ridge = 1.0 / (train.n * (a.htau / 8) ** 2) if a.htau > 0 else 0.0
+    if ridge:
+        say(f"ridge: htau {a.htau:g} cp around the {'start' if a.start else 'compiled'} weights")
     rows = []
     if a.start:
         r, _ = judge_row(-1.0, xfull, 0)
@@ -301,6 +313,10 @@ def main() -> int:
             f = ft / lt0
             g = np.zeros_like(xx)
             g[:-1] = gt / lt0
+            if ridge:
+                dh = xx[2:2 + 2 * nh] - xs_h
+                f += ridge * float(np.dot(dh, dh))
+                g[2:2 + 2 * nh] += 2 * ridge * dh
             if lam > 0:
                 _, _, wh, _ = prob.split(xt)
                 lm, gw, glt = mt.loss_grad(wh, xx[-1])
