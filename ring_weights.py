@@ -19,6 +19,7 @@ sector, sectors front / side / behind of the king's owner):
   ringPs [x * 4 + rc]  stop square and path, x = OccO OccE AttE DefO PathE PathA Free; ringPout [out, out0]
   set ring4: ringBp [pair, pair * pawns]; ringT [s * 60 + a * 10 + v * 2 + d]  attacks on pieces, s = mover / other,
   attacker a = P N B R Q K, victim v = P N B R Q, d = defended / not; ringM [t], ringL [t * 3 + k]  safe mobility, t = N B R Q
+  new terms (finding 87, tools ringx.py): ringXs, order XS below; all 0 when the config has none
 Missing names (reference cells, never fitted) are 0.
 
 Example:
@@ -30,6 +31,7 @@ import sys
 
 T = "PNBRQK"
 SEC = "FSB"
+XS = ["scT", "scM", "xpKN", "xpKB", "xpKR", "xpKQ", "xrK"]
 
 
 def cell_name(c: int) -> str:
@@ -91,8 +93,10 @@ def main() -> int:
     tabs["ringT"] = [g(f"r4T{sd}{at}{v}{d}") for sd in "mo" for at in "PNBRQK" for v in "PNBRQ" for d in "du"]
     tabs["ringM"] = [g(f"r4M{t}") for t in "NBRQ"]
     tabs["ringL"] = [g(f"r4L{t}{k}") for t in "NBRQ" for k in range(3)]
+    tabs["ringXs"] = [g(n) for n in XS]
     ring_names = [n for n in w if n.startswith("r") and n[1] in "RCBZPK34" and n[:2] != "rA"]
     missing = [n for n in ring_names if n not in used]
+    missing += [n for n in w if n[:2] in ("xp", "xr", "sc", "ch", "nf", "fP", "pt", "up") and n not in used]
     if missing:
         raise SystemExit(f"fitted names not placed in a table: {missing[:10]} ...")
     with open(out, "w", newline="\n") as fo:
