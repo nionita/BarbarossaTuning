@@ -182,3 +182,9 @@ loss of `hv_fit.py`. Every script's docstring has the full example.
 10. A new term on top of a candidate: `mcy_fit.py --start <candidate.cfg> --free <regex of the new columns>` keeps the
    other weights at the candidate's values and fits only the new ones (safe checks on `mcysf-s1`:
    `results/mcy/chks-sf-report.txt`; the start row keeps the compiled offsets, `mcy_judge_sets.py` refits them).
+11. Ridge and PST: `--htau <cp>` holds the free weights near the start (rare and collinear features otherwise take extreme
+   values); `--pst-tau 5,10` frees the PST too, as corrections with a ridge path. It needs `pst.npz` beside the leaf
+   features: `ringmcy.py pst`. Output per run: `mcy-lam<l>-tau<t>.cfg` (weights) and `-pst.cfg` (corrections, compiled in
+   with the engine's `config_to_pst.py --base`).
+12. Ring eval (engine branches `ring*`): `ringmcy.py` makes the ring features of the leaves, `ring_weights.py` (`main`)
+   turns a fitted cfg into `Eval/RingWeights.hs`.
